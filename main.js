@@ -227,6 +227,7 @@ const MENU = [
   ['&Build', [
     { label: 'Build Solution', key: 'Ctrl+Shift+B', cmd: 'build' },
     { label: 'Rebuild Solution', cmd: 'rebuild' },
+    { label: 'Publish...', cmd: 'publish' },
     { label: 'Clean Solution', cmd: 'clean' }
   ]],
   ['&Debug', [
@@ -316,6 +317,7 @@ const MENU = [
     { label: 'Send HTTP Request (.http file)', key: 'Ctrl+Alt+S', cmd: 'httpSendRequest', editor: true },
     { label: 'Execute SQL (.sql file)', key: 'Ctrl+Shift+E', cmd: 'executeSql', editor: true },
     { label: 'AI', submenu: [
+      { label: 'Agent (do a task in the code)', cmd: 'aiAgent' }, { label: 'Inline Completions On / Off', cmd: 'toggleAiCompletions' }, '-',
       { label: 'Explain', cmd: 'aiExplain' }, { label: 'Fix', cmd: 'aiFix' }, { label: 'Write Tests', cmd: 'aiTests' }, { label: 'Document', cmd: 'aiDocument' },
       '-', { label: 'New Chat', cmd: 'aiNewChat' }, { label: 'Provider and API Key...', cmd: 'aiSettings' }
     ] },
@@ -491,7 +493,7 @@ ipc.handle('fs:readDir', async (_e, dir) => {
     .sort((a, b) => (a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1));
 });
 ipc.handle('fs:readFile', (_e, p) => fs.readFile(p, 'utf8'));
-ipc.handle('fs:writeFile', (_e, p, content) => fs.writeFile(p, content, 'utf8'));
+ipc.handle('fs:writeFile', async (_e, p, content) => { await fs.mkdir(path.dirname(p), { recursive: true }); return fs.writeFile(p, content, 'utf8'); });
 ipc.handle('fs:createFile', async (_e, p) => { await fs.writeFile(p, '', { flag: 'wx' }); return p; });
 ipc.handle('fs:createDir', async (_e, p) => { await fs.mkdir(p, { recursive: true }); return p; });
 ipc.handle('fs:rename', (_e, from, to) => fs.rename(from, to));

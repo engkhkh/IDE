@@ -43,7 +43,7 @@ Legend: ✅ has it · ◐ partly · ❌ no · **new** = added to Nova in Phase 2
 | **Docker / container tools, Compose** | ✅ **new in 0.23** (Containers window; no debugging inside containers) | ✅ | ✅ | Ext. |
 | **Database explorer / SQL editor** | ◐ **new in 0.23** (SQLite) | ◐ (SQL Server Object Explorer) | ✅ (DataGrip engine) | Ext. |
 | Remote development (SSH, WSL, containers) | ❌ | ◐ | ✅ (Gateway) | ✅ |
-| Publish (folder, Azure) | ❌ | ✅ | ✅ | Ext. |
+| Publish (folder, Azure) | ◐ **new in 0.26** (folder profiles, .pubxml; no Azure) | ✅ | ✅ | Ext. |
 
 ## Source control and collaboration
 
@@ -58,7 +58,7 @@ Legend: ✅ has it · ◐ partly · ❌ no · **new** = added to Nova in Phase 2
 
 | Feature | Nova 0.21 | Visual Studio 2026 | Rider | VS Code |
 |---|---|---|---|---|
-| **AI chat** / agent, next-edit suggestions | ◐ **new in 0.23** (chat + Explain / Fix / Tests / Document; Claude, OpenAI-compatible, Ollama; no agent mode or inline completions) | ✅ (GitHub Copilot built in) | ✅ (JetBrains AI, Junie, Claude Agent) | ✅ (Copilot) |
+| **AI chat** / agent, next-edit suggestions | ✅ chat (0.23) + **agent mode and inline ghost-text completions (0.26)**; Claude, OpenAI-compatible, Ollama | ✅ (GitHub Copilot built in) | ✅ (JetBrains AI, Junie, Claude Agent) | ✅ (Copilot) |
 | MCP servers for the AI | ❌ | ✅ | ✅ | ✅ |
 | Themes | ◐ (dark / light) | ✅ (Fluent UI, tinted themes) | ✅ (Islands) | ✅ |
 | Extensions | ✅ (own API + store) | ✅ | ✅ (plugins) | ✅ (largest marketplace) |
@@ -73,8 +73,9 @@ Still missing after 0.23.0:
 
 1. **Remote development** (SSH / WSL / containers as the place the code runs) and **Live Share / Code With Me** —
    both need a server-side component (a remote agent, a relay service) that Nova does not have.
-2. **AI agent mode and inline (ghost-text) completions** — Nova's AI is chat plus selection actions.
-3. **Debugging inside containers**, **SQL Server / PostgreSQL** connections, **Publish** (folder, Azure).
+2. ~~AI agent mode and inline completions~~ — added in 0.26.0.
+3. **Debugging inside containers**, **SQL Server / PostgreSQL** connections, **Publish to Azure** (folder publish
+   was added in 0.26.0).
 
 0.22.0 added the split editor (document groups), split terminal, spell checker and Endpoints Explorer; 0.23.0 the AI
 Chat, Containers window, Database Explorer (SQLite) and Settings Sync.

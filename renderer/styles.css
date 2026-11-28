@@ -910,3 +910,15 @@ body.theme-hc .tab.active { outline: 1px solid var(--accent); }
 .pf-flame-frame:hover { filter: brightness(1.15); outline: 1px solid #fff; }
 .ef-applied { color: #3fb950; } .ef-pending { color: #d29922; }
 #efProject, #efStartup { max-width: 220px; }
+
+/* ---------- Phase 26: AI agent, inline completions, Publish ---------- */
+.ai-ctx { display: flex; gap: 8px; } .ai-ctx label { display: flex; gap: 4px; align-items: center; }
+.agx-box { display: flex; flex-direction: column; gap: 3px; }
+.agx-step { font-size: 12px; border-left: 2px solid var(--accent); padding-left: 6px; }
+.agx-step summary { cursor: pointer; color: var(--fg-dim); } .agx-step pre { max-height: 200px; overflow: auto; font: 11px Consolas, monospace; margin: 4px 0; white-space: pre-wrap; }
+.agx-step.agx-err { border-left-color: #f85149; } .agx-say { color: var(--fg-dim); font-size: 12px; }
+.agx-final { margin-top: 4px; } .agx-files { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; }
+.agx-files a { color: var(--accent); cursor: pointer; text-decoration: underline; }
+#stAiComplete.off { opacity: .45; }
+.pub-dlg .rf-row select, .pub-dlg .rf-row input { flex: 1; } .pub-dlg .rf-row { justify-content: space-between; }
+.pub-dlg .rf-opts { flex-wrap: wrap; }

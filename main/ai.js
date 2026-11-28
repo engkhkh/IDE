@@ -121,8 +121,68 @@ async function chat(id, req, settings, onText) {
   return { text: full, model: cfg.model, provider: cfg.provider };
 }
 
+// ---------------- one non-streamed turn with tools (agent mode) and short completions ----------------
+// messages in Nova's own form: { role: 'user', content } | { role: 'assistant', content, toolCalls: [{ id, name, input }] }
+// | { role: 'tool', results: [{ id, name, content, isError }] }  ->  the provider's form
+function toProvider(provider, messages) {
+  if (provider === 'anthropic') {
+    return messages.map((m) => {
+      if (m.role === 'tool') return { role: 'user', content: m.results.map((r) => ({ type: 'tool_result', tool_use_id: r.id, content: r.content, ...(r.isError ? { is_error: true } : {}) })) };
+      if (m.role === 'assistant' && m.toolCalls && m.toolCalls.length) return { role: 'assistant', content: [...(m.content ? [{ type: 'text', text: m.content }] : []), ...m.toolCalls.map((t) => ({ type: 'tool_use', id: t.id, name: t.name, input: t.input }))] };
+      return { role: m.role, content: m.content };
+    });
+  }
+  const out = [];
+  for (const m of messages) {
+    if (m.role === 'tool') for (const r of m.results) out.push({ role: 'tool', tool_call_id: r.id, content: r.content });
+    else if (m.role === 'assistant' && m.toolCalls && m.toolCalls.length) out.push({ role: 'assistant', content: m.content || null, tool_calls: m.toolCalls.map((t) => ({ id: t.id, type: 'function', function: { name: t.name, arguments: JSON.stringify(t.input) } })) });
+    else out.push({ role: m.role, content: m.content });
+  }
+  return out;
+}
+function turnRequest(cfg, key, system, messages, tools, maxTokens) {
+  const r = buildRequest(cfg, key, system, toProvider(cfg.provider, messages));
+  delete r.body.stream;
+  if (maxTokens) r.body.max_tokens = maxTokens;
+  if (tools && tools.length) {
+    r.body.tools = cfg.provider === 'anthropic'
+      ? tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }))
+      : tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
+  }
+  return r;
+}
+function fromProvider(provider, j) {
+  if (provider === 'anthropic') {
+    const content = j.content || [];
+    return { text: content.filter((c) => c.type === 'text').map((c) => c.text).join(''), toolCalls: content.filter((c) => c.type === 'tool_use').map((c) => ({ id: c.id, name: c.name, input: c.input || {} })), stop: j.stop_reason };
+  }
+  const msg = (j.choices && j.choices[0] && j.choices[0].message) || {};
+  return {
+    text: msg.content || '',
+    toolCalls: (msg.tool_calls || []).map((t) => { let input = {}; try { input = JSON.parse(t.function.arguments || '{}'); } catch {} return { id: t.id, name: t.function.name, input }; }),
+    stop: j.choices && j.choices[0] && j.choices[0].finish_reason
+  };
+}
+async function turn(id, req, settings) {
+  const cfg = { ...config(settings), ...(req.model ? { model: req.model } : {}) };
+  const key = await getKey(cfg.provider);
+  if (!key && cfg.provider === 'anthropic') return { error: 'No Anthropic API key: AI Chat > ⚙ > enter your key (or set ANTHROPIC_API_KEY)' };
+  const r = turnRequest(cfg, key, req.system, req.messages, req.tools, req.maxTokens);
+  const ctl = new AbortController();
+  if (id != null) running.set(id, ctl);
+  try {
+    const res = await fetch(r.url, { method: 'POST', headers: r.headers, body: JSON.stringify(r.body), signal: ctl.signal });
+    const text = await res.text();
+    if (!res.ok) { let msg = `${res.status} ${res.statusText}`; try { const j = JSON.parse(text); msg += `: ${(j.error && (j.error.message || j.error)) || text}`; } catch {} return { error: msg }; }
+    return fromProvider(cfg.provider, JSON.parse(text));
+  } catch (e) {
+    if (e.name === 'AbortError') return { stopped: true };
+    return { error: `Could not reach ${cfg.baseUrl}: ${e.cause ? e.cause.message || e.cause.code : e.message}` };
+  } finally { if (id != null) running.delete(id); }
+}
+
 module.exports = {
-  buildRequest, parseEvent, config, DEFAULTS,
+  buildRequest, parseEvent, config, DEFAULTS, toProvider, turnRequest, fromProvider,
   register({ ipcMain, send, app: a }) {
     app = a;
     const settings = () => require('./settings').read();
@@ -131,6 +191,7 @@ module.exports = {
       send('ai:done', { id, ...result });
       return result;
     });
+    ipcMain.handle('ai:turn', async (_e, id, req) => turn(id, req, await settings()));
     ipcMain.handle('ai:stop', (_e, id) => { const c = running.get(id); if (c) c.abort(); return !!c; });
     ipcMain.handle('ai:setKey', (_e, provider, key) => setKey(provider, key));
     ipcMain.handle('ai:status', async () => {

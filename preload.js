@@ -114,7 +114,7 @@ contextBridge.exposeInMainWorld('ide', {
   processEnv: invoke('http:processEnv'),
   spell: { check: invoke('spell:check'), suggest: invoke('spell:suggest'), add: invoke('spell:add'), userWords: invoke('spell:userWords') },
   endpoints: invoke('endpoints:scan'),
-  ai: { chat: invoke('ai:chat'), stop: invoke('ai:stop'), setKey: invoke('ai:setKey'), status: invoke('ai:status') },
+  ai: { chat: invoke('ai:chat'), turn: invoke('ai:turn'), stop: invoke('ai:stop'), setKey: invoke('ai:setKey'), status: invoke('ai:status') },
   docker: { list: invoke('docker:list'), action: invoke('docker:action'), logs: invoke('docker:logs'), inspect: invoke('docker:inspect'), path: invoke('docker:path') },
   db: { schema: invoke('db:schema'), query: invoke('db:query'), create: invoke('db:create') },
   sync: { upload: invoke('sync:upload'), download: invoke('sync:download') },

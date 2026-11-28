@@ -16,6 +16,8 @@ const SETTINGS_SCHEMA = [
   { key: 'formatOnSave', label: 'Format document on save', type: 'bool' },
   { key: 'dockerPath', label: 'Containers: docker command (docker, podman, or a full path)', type: 'text', placeholder: 'docker' },
   { key: 'debugInlineValues', label: 'Debugging: show values at the end of the lines while paused', type: 'bool' },
+  { key: 'aiInlineCompletions', label: 'AI: inline completions while typing (Tab accepts; uses your AI Chat provider)', type: 'bool' },
+  { key: 'aiInlineModel', label: 'AI: model for inline completions (empty: the chat model; a small fast one is best)', type: 'text' },
   { key: 'gitSignCommits', label: 'Git: sign commits', type: 'bool' },
   { key: 'gitSigningFormat', label: 'Git: signing key type', type: 'select', options: [['ssh', 'SSH key'], ['openpgp', 'GPG (OpenPGP)'], ['x509', 'X.509 (gpgsm)']] },
   { key: 'gitSigningKey', label: 'Git: signing key (SSH: path of the .pub file; GPG: key id; empty: git config user.signingkey)', type: 'text' },

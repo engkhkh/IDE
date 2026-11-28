@@ -202,7 +202,7 @@
           <button id="aiNew" title="New chat">＋</button><button id="aiGear" title="Provider, model, API key">⚙</button></div>
         <div id="aiMessages" class="ai-messages"></div>
         <div class="ai-input">
-          <label class="ai-ctx"><input type="checkbox" id="aiUseContext" checked> Include the selection / active file</label>
+          <div class="ai-ctx"><label><input type="checkbox" id="aiUseContext" checked> Include the selection / active file</label><span class="tb-spacer"></span><label title="The model edits files, builds and runs tests to do the task"><input type="checkbox" id="aiAgentMode"> 🤖 Agent</label></div>
           <textarea id="aiInput" rows="3" placeholder="Ask about your code (Enter sends, Shift+Enter new line)" spellcheck="true"></textarea>
           <div class="ai-buttons"><span class="tb-spacer"></span><button id="aiStop" class="hidden">■ Stop</button><button id="aiSend" class="primary">Send</button></div>
         </div>
@@ -404,6 +404,7 @@
     <span id="mdPreviewBtn" class="clickable hidden" title="Markdown preview (Ctrl+Shift+V)">👁 Preview</span>
     <span id="stEditorConfig" class="hidden" title="EditorConfig">⚙ EditorConfig</span>
     <span id="stVim" class="hidden st-vim"></span>
+    <span id="stAiComplete" class="clickable off" title="AI inline completions">✨ AI</span>
     <span id="rxBackToGrid" class="clickable hidden" title="Back to the resource grid">▦ Resource Designer</span>
     <span id="stTrust" class="clickable hidden" title="This folder isn't trusted: its code doesn't run. Click to trust it.">🛡 Restricted Mode</span>
     <span id="stMcp" class="clickable hidden">🤖 MCP</span>
@@ -448,6 +449,22 @@
 
   <!-- Debug > Performance Profiler -->
   <!-- Project > Configure Startup Projects (multiple startup projects) -->
+  <div id="pubDlg" class="modal hidden">
+    <div class="modal-box rf-dlg pub-dlg">
+      <div class="settings-head"><b id="pubTitle">Publish</b></div>
+      <label class="rf-row">Profile <select id="pubProfile"></select></label>
+      <label class="rf-row">Name <input id="pubName" spellcheck="false"></label>
+      <label class="rf-row">Folder <input id="pubFolder" spellcheck="false" placeholder="bin\Release\net8.0\publish\"></label>
+      <label class="rf-row">Configuration <select id="pubConfig"><option>Release</option><option>Debug</option></select></label>
+      <label class="rf-row">Target framework <select id="pubFramework"></select></label>
+      <label class="rf-row">Target runtime <select id="pubRuntime"></select></label>
+      <label class="rf-row">Deployment mode <select id="pubMode"><option value="fdd">Framework-dependent</option><option value="self">Self-contained</option></select></label>
+      <div class="rf-opts"><label><input type="checkbox" id="pubSingle"> Produce single file</label><label><input type="checkbox" id="pubR2R"> Enable ReadyToRun</label><label><input type="checkbox" id="pubTrim"> Trim unused code</label><label><input type="checkbox" id="pubClean"> Delete existing files</label></div>
+      <div id="pubHint" class="dlg-desc"></div>
+      <div class="modal-actions"><button id="pubOpenFolder" title="Open the last publish folder">📂</button><span class="tb-spacer"></span><button id="pubSave">Save Profile</button><button id="pubGo" class="primary">Publish</button><button id="pubCancel">Cancel</button></div>
+    </div>
+  </div>
+
   <div id="thDlg" class="modal hidden">
     <div class="modal-box th-dlg">
       <div class="settings-head"><b>Color Themes</b><span class="tb-spacer"></span><button id="thClose">✕</button></div>
@@ -595,6 +612,8 @@
   <script src="gherkin.js"></script>
   <script src="decompile.js"></script>
   <script src="efcore.js"></script>
+  <script src="aiagent.js"></script>
+  <script src="publish.js"></script>
   <script src="trust.js"></script>
   <script src="extensions.js"></script>
   <script src="app.js"></script>

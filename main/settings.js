@@ -18,7 +18,9 @@ const DEFAULTS = {
   editorConfig: true,       // follow .editorconfig files (indent, line endings, trailing whitespace, final newline)
   aiProvider: 'anthropic',  // AI Chat: anthropic | openai (OpenAI-compatible) | ollama
   aiModel: '',              // empty: the provider's default
-  aiBaseUrl: '',            // empty: the provider's default address
+  aiBaseUrl: '',
+  aiInlineCompletions: false, // grey AI suggestions while typing (Tab accepts)
+  aiInlineModel: '',        // empty: the chat model            // empty: the provider's default address
   dockerPath: 'docker',     // Containers window: the docker CLI (or podman)
   syncGistId: '',           // Settings Sync: the secret gist that holds the settings
   syncGithubHost: 'github.com',

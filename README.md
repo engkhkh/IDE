@@ -325,6 +325,19 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   pending, ＋ Add Migration, Remove Last, ⬆ Update Database, Update to here (roll back), SQL Script (idempotent) —
   through `dotnet ef` (Nova offers to install dotnet-ef).
 
+## AI agent mode, inline completions, Publish (Phase 26)
+
+- **Agent mode** (AI ▸ Agent, or tick 🤖 Agent in the AI Chat box): give a task ("Square returns the wrong value: fix
+  it") and the model works through tools — `list_files`, `read_file`, `search`, `edit_file`, `build`, `run_tests`,
+  `get_diagnostics` — step by step, each step shown as a collapsible entry. Edits go into the editor unsaved (one
+  Undo takes each back); the result lists the changed files with **Save All**. ■ Stop ends it. Works with Claude and
+  OpenAI-compatible servers (tool calling), up to 25 steps.
+- **Inline completions** (✨ AI in the status bar, or `aiInlineCompletions`): the model's suggestion appears as grey
+  text while you type; Tab accepts, Alt+\ asks now. `aiInlineModel` can name a smaller, faster model.
+- **Publish** (Build ▸ Publish..., or the project's context menu): Visual Studio-style folder profiles saved as
+  `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
+  self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
+
 ## HTTP files (.http / .rest)
 Test web APIs without leaving the IDE, with the same file format as Visual Studio (also read by Rider and the VS Code
 REST Client):
