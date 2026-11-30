@@ -36,12 +36,12 @@ Legend: ✅ has it · ◐ partly · ❌ no · **new** = added to Nova in Phase 2
 | launchSettings.json profiles | ✅ | ✅ | ✅ | ◐ |
 | Multiple startup projects (.slnLaunch) | ✅ | ✅ | ✅ (compound configs) | ✅ (compounds) |
 | Hot Reload (.NET) | ✅ (dotnet watch) | ✅ (also while debugging) | ✅ | ◐ |
-| Diagnostic Tools, CPU / memory profiler, heap snapshots | ✅ | ✅ | ✅ (dotTrace / dotMemory) | ❌ |
+| Diagnostic Tools, CPU / memory profiler, heap snapshots | ✅ (.NET; Node.js heap snapshots **new in 0.27**) | ✅ | ✅ (dotTrace / dotMemory) | ❌ |
 | Test Explorer, run / debug tests, code coverage | ✅ | ✅ (coverage in all editions since 17.x) | ✅ (dotCover) | ✅ |
 | **HTTP files** (.http with environments, request variables) | ✅ **new** | ✅ | ✅ (HTTP Client) | Ext. (REST Client) |
 | **Endpoints Explorer** (list the API's routes, generate .http requests) | ✅ **new in 0.22** | ✅ | ✅ | ❌ |
 | **Docker / container tools, Compose** | ✅ **new in 0.23** (Containers window; no debugging inside containers) | ✅ | ✅ | Ext. |
-| **Database explorer / SQL editor** | ◐ **new in 0.23** (SQLite) | ◐ (SQL Server Object Explorer) | ✅ (DataGrip engine) | Ext. |
+| **Database explorer / SQL editor** | ✅ SQLite (0.23), **PostgreSQL and SQL Server (0.27)** | ◐ (SQL Server Object Explorer) | ✅ (DataGrip engine) | Ext. |
 | Remote development (SSH, WSL, containers) | ❌ | ◐ | ✅ (Gateway) | ✅ |
 | Publish (folder, Azure) | ◐ **new in 0.26** (folder profiles, .pubxml; no Azure) | ✅ | ✅ | Ext. |
 
@@ -59,7 +59,7 @@ Legend: ✅ has it · ◐ partly · ❌ no · **new** = added to Nova in Phase 2
 | Feature | Nova 0.21 | Visual Studio 2026 | Rider | VS Code |
 |---|---|---|---|---|
 | **AI chat** / agent, next-edit suggestions | ✅ chat (0.23) + **agent mode and inline ghost-text completions (0.26)**; Claude, OpenAI-compatible, Ollama | ✅ (GitHub Copilot built in) | ✅ (JetBrains AI, Junie, Claude Agent) | ✅ (Copilot) |
-| MCP servers for the AI | ❌ | ✅ | ✅ | ✅ |
+| MCP servers for the AI | ✅ **new in 0.27** (agent mode uses .mcp.json servers, stdio + HTTP) | ✅ | ✅ | ✅ |
 | Themes | ◐ (dark / light) | ✅ (Fluent UI, tinted themes) | ✅ (Islands) | ✅ |
 | Extensions | ✅ (own API + store) | ✅ | ✅ (plugins) | ✅ (largest marketplace) |
 | **Settings sync** across machines | ✅ **new in 0.23** (GitHub Gist or a file) | ✅ | ✅ | ✅ |
@@ -69,13 +69,13 @@ Legend: ✅ has it · ◐ partly · ❌ no · **new** = added to Nova in Phase 2
 
 Phase 21 added everything marked **new** above. Each has unit tests and end-to-end checks in the packaged app.
 
-Still missing after 0.23.0:
+Still missing after 0.27.0:
 
 1. **Remote development** (SSH / WSL / containers as the place the code runs) and **Live Share / Code With Me** —
    both need a server-side component (a remote agent, a relay service) that Nova does not have.
 2. ~~AI agent mode and inline completions~~ — added in 0.26.0.
-3. **Debugging inside containers**, **SQL Server / PostgreSQL** connections, **Publish to Azure** (folder publish
-   was added in 0.26.0).
+3. **Debugging inside containers** and **Publish to Azure** (folder publish was added in 0.26.0; SQL Server and
+   PostgreSQL connections in 0.27.0, without Windows authentication or LocalDB for SQL Server).
 
 0.22.0 added the split editor (document groups), split terminal, spell checker and Endpoints Explorer; 0.23.0 the AI
 Chat, Containers window, Database Explorer (SQLite) and Settings Sync.

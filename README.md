@@ -338,6 +338,26 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## PostgreSQL and SQL Server, MCP servers for the agent, Node.js heap snapshots (Phase 27)
+
+- **Database Explorer** (View ▸ Database Explorer, ＋): besides SQLite files, connect to **PostgreSQL** and
+  **SQL Server**. Paste a connection string (Npgsql `Host=...;Database=...` or ADO.NET `Server=...;Initial Catalog=...`)
+  or pick one from the folder's `appsettings*.json` `ConnectionStrings`; Test Connection; the password is kept
+  apart from the connection, encrypted with your OS account (or only for the session). The tree shows tables
+  (schema-qualified outside `public` / `dbo`), views, columns with keys, identity, defaults, foreign keys and indexes,
+  with row counts. Select Top 200 Rows, Script as CREATE / SELECT, several statements at once (SQL Server: `GO`
+  batches), errors with their position, Ctrl+Shift+E in a .sql file. SQL Server needs a SQL login: Windows
+  authentication and LocalDB aren't supported.
+- **MCP servers in agent mode**: the agent also gets the tools of the MCP servers in the folder's `.mcp.json` (the
+  file Claude Code, VS Code and Visual Studio share) and your own (`aiMcpServers` in settings.json), over stdio or
+  Streamable HTTP, with `${VAR}` expansion. A tool not marked read-only asks first — Allow, Allow all (this task),
+  Deny (setting `aiMcpConfirm`). AI ▸ MCP Servers lists them and their tools. Servers from `.mcp.json` start only in
+  a trusted folder; Nova's own MCP server entry is skipped.
+- **Node.js heap snapshots**: Node programs that Nova debugs (F5) or profiles get a small agent (NODE_OPTIONS
+  `--require`), so Diagnostic Tools ▸ Take Snapshot also works for them: the same heap view as for .NET — objects by
+  constructor with counts, sizes, inclusive sizes and diffs, Paths to Root, Referenced Types, Hide framework types,
+  and Go to Definition into the JavaScript source.
+
 ## HTTP files (.http / .rest)
 Test web APIs without leaving the IDE, with the same file format as Visual Studio (also read by Rider and the VS Code
 REST Client):

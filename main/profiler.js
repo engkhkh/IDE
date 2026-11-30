@@ -14,6 +14,7 @@ const { pathToFileURL, fileURLToPath } = require('url');
 const ep = require('./eventpipe');
 const diag = require('./diagnostics');
 const heapgraph = require('./heapgraph');
+const nodeheap = require('./nodeheap');
 
 const sessions = new Map();
 let seq = 0;
@@ -253,7 +254,8 @@ async function prepare(o, owner) {
     const opts = [`--require ${q(hook)}`];
     if (s.cpu) opts.push('--cpu-prof', `--cpu-prof-dir=${q(dir)}`);
     if (s.alloc) out.env.NOVA_HEAP_DIR = dir;
-    out.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, ...opts].filter(Boolean).join(' ');
+    // + the heap snapshot agent (Diagnostic Tools > Take Snapshot)
+    Object.assign(out.env, await nodeheap.env([process.env.NODE_OPTIONS, ...opts].filter(Boolean).join(' ')));
   } else if (o.lang === 'python') {
     await fsp.writeFile(path.join(dir, 'sitecustomize.py'), PY_HOOK);
     out.env.PYTHONPATH = [dir, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter);
@@ -333,9 +335,12 @@ async function findType(root, typeName, skip) {
   if (!root || !short || !/^[A-Za-z_]\w*$/.test(short)) return null;
   const re = new RegExp(`\\b(?:class|record|struct|interface|enum)\\s+(?:class\\s+|struct\\s+)?${short}\\b`);
   const hit = await searchCs(root, skip, (ls) => ls.findIndex((l) => re.test(l) && !/^\s*\/\//.test(l)));
-  return hit;
+  if (hit) return hit;
+  // JavaScript / TypeScript constructors (Node heap snapshots): class X / function X(
+  const js = new RegExp(`\\b(?:class\\s+${short}\\b|function\\s*\\*?\\s*${short}\\s*\\()`);
+  return searchCs(root, skip, (ls) => ls.findIndex((l) => js.test(l) && !/^\s*\/\//.test(l)), /\.(m?js|cjs|tsx?)$/i);
 }
-async function searchCs(root, skip, fn) {
+async function searchCs(root, skip, fn, ext = /\.cs$/i) {
   const stack = [[root, 0]];
   let seen = 0;
   while (stack.length) {
@@ -345,7 +350,7 @@ async function searchCs(root, skip, fn) {
     for (const e of ents) {
       const full = path.join(d, e.name);
       if (e.isDirectory()) { if (depth < 8 && !(skip && skip.has(e.name)) && !['bin', 'obj', '.git', 'node_modules'].includes(e.name)) stack.push([full, depth + 1]); continue; }
-      if (!/\.cs$/i.test(e.name) || ++seen > 3000) continue;
+      if (!ext.test(e.name) || ++seen > 3000) continue;
       let text;
       try { text = await fsp.readFile(full, 'utf8'); } catch { continue; }
       const i = fn(text.split(/\r?\n/));
@@ -383,7 +388,12 @@ function withAnalysis(r, owner) {
   delete r.graph;
   return r;
 }
-async function heapSnapshot({ profId, diagId }, owner) {
+async function heapSnapshot({ profId, diagId, node }, owner) {
+  if (node) {
+    const pids = diagId != null ? diag.pidsOf(diagId) : [];
+    if (!pids.length) return { error: 'The program is not running.' };
+    return withAnalysis(await nodeheap.snapshot(pids), owner);
+  }
   const s = profId && sessions.get(profId);
   if (s && s.trace) return withAnalysis(await ep.heapSnapshot(() => s.trace.nextConn(5000), { typeNames: typeCache(`prof:${profId}`), graph: true }), owner);
   const pids = diagId != null ? diag.pidsOf(diagId) : [];

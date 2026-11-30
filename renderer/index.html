@@ -357,7 +357,7 @@
     </div>
     <div id="panel-database" class="panel dbg-panel">
       <div class="err-bar">
-        <select id="dbxConn" title="SQLite database"></select><button id="dbxAdd" title="Add a database file (or create one)">＋</button><button id="dbxRefresh" title="Find databases again / reread">⟳</button>
+        <select id="dbxConn" title="Database"></select><button id="dbxAdd" title="Add a connection: SQLite file, PostgreSQL, SQL Server">＋</button><button id="dbxRemove" title="Remove this connection (and its saved password)">✕</button><button id="dbxRefresh" title="Find databases again / reread">⟳</button>
         <span id="dbxMsg" class="dlg-desc"></span>
       </div>
       <div class="dbx-body">
@@ -462,6 +462,23 @@
       <div class="rf-opts"><label><input type="checkbox" id="pubSingle"> Produce single file</label><label><input type="checkbox" id="pubR2R"> Enable ReadyToRun</label><label><input type="checkbox" id="pubTrim"> Trim unused code</label><label><input type="checkbox" id="pubClean"> Delete existing files</label></div>
       <div id="pubHint" class="dlg-desc"></div>
       <div class="modal-actions"><button id="pubOpenFolder" title="Open the last publish folder">📂</button><span class="tb-spacer"></span><button id="pubSave">Save Profile</button><button id="pubGo" class="primary">Publish</button><button id="pubCancel">Cancel</button></div>
+    </div>
+  </div>
+
+  <div id="dbcDlg" class="modal hidden">
+    <div class="modal-box rf-dlg dbc-dlg">
+      <div class="settings-head"><b id="dbcTitle">Connect to PostgreSQL</b><span class="tb-spacer"></span><select id="dbcKind"><option value="postgres">PostgreSQL</option><option value="mssql">SQL Server</option></select></div>
+      <div class="rf-row"><input id="dbcConnStr" spellcheck="false" placeholder="Paste a connection string (Host=...;Database=... or Server=...;Initial Catalog=...) — optional"><select id="dbcFromApp" class="hidden"></select></div>
+      <label class="rf-row">Server <input id="dbcHost" spellcheck="false"></label>
+      <label class="rf-row dbc-ms hidden">Instance <input id="dbcInstance" spellcheck="false" placeholder="(default instance)"></label>
+      <label class="rf-row">Port <input id="dbcPort" spellcheck="false" placeholder="5432"></label>
+      <label class="rf-row">Database <input id="dbcDb" spellcheck="false"></label>
+      <label class="rf-row">User name <input id="dbcUser" spellcheck="false" autocomplete="off"></label>
+      <label class="rf-row">Password <input id="dbcPass" type="password" autocomplete="off"></label>
+      <label class="rf-row dbc-pg">SSL <select id="dbcSsl"><option value="prefer">Prefer</option><option value="require">Require (verify certificate)</option><option value="no-verify">Require (don't verify)</option><option value="disable">Disable</option></select></label>
+      <div class="rf-opts"><label class="dbc-ms hidden"><input type="checkbox" id="dbcEncrypt"> Encrypt</label><label class="dbc-ms hidden"><input type="checkbox" id="dbcTrust"> Trust server certificate</label><label><input type="checkbox" id="dbcSave"> Save password (encrypted with your OS account)</label></div>
+      <div id="dbcMsg" class="dlg-desc"></div>
+      <div class="modal-actions"><button id="dbcTest">Test Connection</button><span class="tb-spacer"></span><button id="dbcOk" class="primary">Connect</button><button id="dbcCancel">Cancel</button></div>
     </div>
   </div>
 

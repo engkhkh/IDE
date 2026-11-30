@@ -61,7 +61,7 @@ api.on('diag:sample', (m) => {
 // ---------------- debugger hooks ----------------
 bus.on('debugStarted', ({ session, name, pid, type }) => {
   if (state.settings.diagShowOnDebug !== false) showSide('diag');
-  dgStart({ kind: 'debug', name, dapId: session.id, pid: pid || null, extra: { dotnet: type === 'coreclr' } });
+  dgStart({ kind: 'debug', name, dapId: session.id, pid: pid || null, extra: { dotnet: type === 'coreclr', node: type === 'pwa-node' } });
 });
 bus.on('debugEvent', (ev) => {
   const s = DG.s;
@@ -105,7 +105,7 @@ async function dgProfile(opts = {}) {
   const procId = state.runId;
   if (!procId) { status('Nothing to profile: open a project with a startup project'); return null; }
   const name = opts.name || ((typeof SOL !== 'undefined' && SOL.model && SOL.startup) ? baseName(SOL.startup).replace(/\.\w+proj$/, '') : state.active ? baseName(state.active.path) : baseName(state.root || 'program'));
-  await dgStart({ kind: 'profile', name, procId, extra: { dotnet: opts.lang === 'dotnet', profId: opts.profId || null } });
+  await dgStart({ kind: 'profile', name, procId, extra: { dotnet: opts.lang === 'dotnet', node: opts.lang === 'node', profId: opts.profId || null } });
   const s = DG.s;
   const code = await done;
   if (DG.s === s) { s.exitCode = code; dgEvent('process', `The program exited with code ${code}`); await dgStop(); status(`Performance report ready: ${dgFmtTime(s.ended - s.start)}`); }
@@ -304,8 +304,8 @@ function dgRenderBody() {
     const b = h('button', { id: 'dgSnapBtn2' }, '📷 Take Snapshot');
     b.disabled = !dgCanSnapshot(s);
     b.onclick = () => dgSnapshot();
-    body.append(h('div', { class: 'dg-row' }, b, h('span', { class: 'dlg-desc' }, s.dotnet ? '  Process memory and the .NET heap (live objects by type).' : '  Process memory at a moment; compare snapshots to see growth.')));
-    const heapCols = s.dotnet || s.snapshots.some((x) => x.heap || x.heapPending);
+    body.append(h('div', { class: 'dg-row' }, b, h('span', { class: 'dlg-desc' }, s.dotnet ? '  Process memory and the .NET heap (live objects by type).' : s.node ? '  Process memory and the JavaScript heap (live objects by constructor, from a V8 heap snapshot).' : '  Process memory at a moment; compare snapshots to see growth.')));
+    const heapCols = s.dotnet || s.node || s.snapshots.some((x) => x.heap || x.heapPending);
     const diffCell = (v, fmt) => h('td', { class: !v ? 'dlg-desc' : v > 0 ? 'dg-up' : 'dg-down' }, v == null ? 'n/a' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${fmt(Math.abs(v))}${v > 0 ? ' ▲' : v < 0 ? ' ▼' : ''}`);
     const t = h('table', { class: 'dg-table', id: 'dgSnapTable' }, h('tr', {}, h('th', {}, 'ID'), h('th', {}, 'Time'), h('th', {}, 'Memory'), h('th', {}, 'Diff'), ...(heapCols ? [h('th', {}, 'Objects (Diff)'), h('th', {}, 'Heap Size (Diff)')] : [])));
     s.snapshots.forEach((sn, i) => {
@@ -361,12 +361,12 @@ async function dgSnapshot() {
   const n = s.snapshots.length;
   dgEvent('process', `Snapshot ${n}: ${dgFmtMB(last.mem)}`);
   status(`Snapshot ${n}: ${dgFmtMB(last.mem)}`);
-  if (s.dotnet) {
+  if (s.dotnet || s.node) {
     if (s.kind === 'debug' && DBG.stopped) sn.heapError = 'paused in the debugger (continue, then take a snapshot)';
     else {
       sn.heapPending = true;
       dgRender();
-      const r = await api.prof.heapSnapshot({ profId: s.profId, diagId: s.id });
+      const r = await api.prof.heapSnapshot({ profId: s.profId, diagId: s.id, node: !!s.node });
       sn.heapPending = false;
       if (r.error) sn.heapError = r.error;
       else {

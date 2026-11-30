@@ -170,6 +170,11 @@ async function startDebugging({ stopAtEntry = false } = {}) {
       if (pre.error) { log(`${pre.error}\n`, 'stderr'); status(pre.error); return; }
       Object.assign(config, pre.patch || {});
     }
+    // Node: the heap snapshot agent for Diagnostic Tools (NODE_OPTIONS --require; js-debug adds its own after it)
+    if (config.type === 'pwa-node' && (config.request || 'launch') === 'launch' && state.settings.nodeHeapAgent !== false) {
+      const he = await api.nodeheap.env().catch(() => null);
+      if (he && !he.error) { const env = { ...(config.env || {}) }; env.NODE_OPTIONS = [env.NODE_OPTIONS, he.NODE_OPTIONS].filter(Boolean).join(' '); env.NOVA_HEAP_AGENT = he.NOVA_HEAP_AGENT; config.env = env; }
+    }
     DBG.config = { ...r, config };
     log(`\n------ Debugging ${r.name} (${config.type}) started: ${new Date().toLocaleTimeString()} ------\n`, 'info');
     const s = await createSession(config.type, null, config.cwd);

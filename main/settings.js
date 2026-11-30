@@ -20,7 +20,11 @@ const DEFAULTS = {
   aiModel: '',              // empty: the provider's default
   aiBaseUrl: '',
   aiInlineCompletions: false, // grey AI suggestions while typing (Tab accepts)
-  aiInlineModel: '',        // empty: the chat model            // empty: the provider's default address
+  aiInlineModel: '',        // empty: the chat model
+  aiAgentMcp: true,         // agent mode also uses the tools of the MCP servers in .mcp.json / aiMcpServers
+  aiMcpServers: {},         // your own MCP servers: { "name": { "command": "npx", "args": [...] } | { "type": "http", "url": "..." } }
+  aiMcpConfirm: 'writes',   // ask before an MCP tool runs: always | writes (tools not marked read-only) | never
+  nodeHeapAgent: true,      // Node programs Nova starts get the heap snapshot agent (Diagnostic Tools)
   dockerPath: 'docker',     // Containers window: the docker CLI (or podman)
   syncGistId: '',           // Settings Sync: the secret gist that holds the settings
   syncGithubHost: 'github.com',

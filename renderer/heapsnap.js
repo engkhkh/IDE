@@ -1,8 +1,10 @@
-// Nova IDE - .NET heap snapshot view: live objects by type, compared with another snapshot
+// Nova IDE - heap snapshot view (.NET GC heap dumps and V8 heap snapshots of Node programs): live objects by type, compared with another snapshot
 'use strict';
 
 const HS = { s: null, index: 0, base: -1, sort: { key: 'inclusive', dir: -1 }, search: '', mine: false, open: false, selected: null, lowerTab: 'paths', paths: null, refs: null, expanded: new Set(), refKids: new Map() };
-const hsFramework = (name) => /^(System|Microsoft|Internal|Interop)\./.test(name) || /^(Free|\[type )/.test(name);
+// JavaScript (V8 snapshots): the (grouped) engine internals and the built-in constructors count as framework
+const HS_JS_BUILTINS = new Set(['Object', 'Array', 'Function', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Promise', 'Error', 'TypeError', 'RangeError', 'Date', 'RegExp', 'Symbol', 'ArrayBuffer', 'SharedArrayBuffer', 'DataView', 'Uint8Array', 'Int8Array', 'Uint16Array', 'Int16Array', 'Uint32Array', 'Int32Array', 'Float32Array', 'Float64Array', 'BigInt64Array', 'BigUint64Array', 'Buffer', 'FastBuffer', 'Arguments', 'Generator', 'AsyncGenerator', 'Proxy', 'WeakRef', 'FinalizationRegistry', 'Module', 'EventEmitter', 'Timeout', 'Immediate', 'global', 'system / Context', 'Window']);
+const hsFramework = (name) => /^(System|Microsoft|Internal|Interop)\./.test(name) || /^(Free|\[type )/.test(name) || /^\(/.test(name) || /^(system \/|InternalNode|Node \/)/.test(name) || HS_JS_BUILTINS.has(name);
 const hsKB = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(2)} MB` : b >= 1024 ? `${(b / 1024).toFixed(1)} KB` : `${b} B`);
 
 function hsShow(session, index, sortKey) {
@@ -173,6 +175,6 @@ for (const name of ['showHistory', 'showPullRequests', 'showWorkItems', 'pfShowR
   if (typeof orig === 'function') window[name] = function (...a) { if (HS.open) hsHide(); return orig.apply(this, a); };
 }
 Object.assign(commands, {
-  diagHeapView: () => { const s = DG.s; if (!s) return; const i = s.snapshots.map((x, k) => (x.heap ? k : -1)).filter((k) => k >= 0).pop(); if (i != null && i >= 0) hsShow(s, i); else status('No heap snapshot yet: take one in Diagnostic Tools (.NET programs)'); }
+  diagHeapView: () => { const s = DG.s; if (!s) return; const i = s.snapshots.map((x, k) => (x.heap ? k : -1)).filter((k) => k >= 0).pop(); if (i != null && i >= 0) hsShow(s, i); else status('No heap snapshot yet: take one in Diagnostic Tools (.NET and Node programs)'); }
 });
 window.HS = HS;

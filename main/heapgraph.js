@@ -47,8 +47,8 @@ function build(graph) {
     if (r.flags & FLAG.WEAK) continue; // weak handles don't keep objects alive
     const j = index.get(r.addr);
     if (j == null) continue;
-    let label = ROOT_KIND[r.kind] || `Root ${r.kind}`;
-    if (r.kind === 2) label = r.flags & FLAG.PINNED ? 'Pinned handle' : r.flags & FLAG.REFCOUNTED ? 'Ref-counted handle (COM)' : 'Strong handle';
+    let label = r.label || ROOT_KIND[r.kind] || `Root ${r.kind}`;
+    if (!r.label && r.kind === 2) label = r.flags & FLAG.PINNED ? 'Pinned handle' : r.flags & FLAG.REFCOUNTED ? 'Ref-counted handle (COM)' : 'Strong handle';
     rootList.push({ node: j, label });
   }
   return { n, size, type, typeNames, start, edges, roots: rootList };

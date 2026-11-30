@@ -6,6 +6,7 @@
 
 const fsp = require('fs/promises');
 const path = require('path');
+const srv = require('./dbserver');
 
 let SQL = null;
 async function sqlite() {
@@ -25,6 +26,7 @@ async function open(file) {
 const cell = (v) => (v instanceof Uint8Array ? { blob: v.length } : v);
 
 async function schema(file) {
+  if (srv.isServer(file)) return srv.schema(file);
   const { db } = await open(file);
   try {
     const objects = db.exec("SELECT name, type, sql FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY type, name");
@@ -37,17 +39,18 @@ async function schema(file) {
       let rows = null;
       try { rows = db.exec(`SELECT COUNT(*) FROM "${q}"`)[0].values[0][0]; } catch {}
       out.push({
-        name, type, sql, rows,
+        name, type, sql, rows, selectTop: `SELECT * FROM "${q}" LIMIT 200;`,
         columns: cols.length ? cols[0].values.map(([, n, t, notnull, dflt, pk]) => ({ name: n, type: t, notNull: !!notnull, default: dflt, pk: pk > 0 })) : [],
         foreignKeys: fks.length ? fks[0].values.map((f) => ({ from: f[3], table: f[2], to: f[4] })) : [],
         indexes: idx.length ? idx[0].values.map((i) => ({ name: i[1], unique: !!i[2] })) : []
       });
     }
-    return { objects: out };
+    return { objects: out, dialect: 'sqlite', server: 'SQLite' };
   } finally { db.close(); }
 }
 
 async function query(file, sql, limit = 1000) {
+  if (srv.isServer(file)) return srv.query(file, sql, limit);
   const { db, mtimeMs } = await open(file);
   try {
     const started = Date.now();
@@ -86,7 +89,11 @@ async function create(file) {
 
 module.exports = {
   schema, query, create,
-  register({ ipcMain }) {
+  register({ ipcMain, app }) {
+    try { srv.init({ app, safeStorage: require('electron').safeStorage }); } catch { /* unit tests */ }
+    ipcMain.handle('db:connect', (_e, c, password, mode) => srv.connect(typeof c === 'string' ? c : srv.makeUrl(c), password, mode).then((r) => ({ ...r, url: typeof c === 'string' ? c : srv.makeUrl(c) })));
+    ipcMain.handle('db:forget', async (_e, url) => { await srv.setPassword(url, null); return true; });
+    ipcMain.handle('db:parse', (_e, s) => { try { return srv.parseConnectionString(s); } catch (e) { return { error: e.message }; } });
     ipcMain.handle('db:schema', async (_e, file) => { try { return await schema(file); } catch (e) { return { error: e.message }; } });
     ipcMain.handle('db:query', (_e, file, sql, limit) => query(file, sql, limit));
     ipcMain.handle('db:create', async (_e, file) => { try { return await create(file); } catch (e) { return { error: e.message }; } });

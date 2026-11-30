@@ -922,3 +922,13 @@ body.theme-hc .tab.active { outline: 1px solid var(--accent); }
 #stAiComplete.off { opacity: .45; }
 .pub-dlg .rf-row select, .pub-dlg .rf-row input { flex: 1; } .pub-dlg .rf-row { justify-content: space-between; }
 .pub-dlg .rf-opts { flex-wrap: wrap; }
+
+/* ---------- Phase 27: database servers, MCP servers for the agent, Node heap snapshots ---------- */
+.dbc-dlg { width: 520px; } .dbc-dlg .rf-row select, .dbc-dlg .rf-row input { flex: 1; } .dbc-dlg .rf-row { justify-content: space-between; }
+.dbc-dlg .rf-opts { flex-wrap: wrap; } #dbcFromApp { max-width: 180px; flex: 0 0 auto !important; }
+.agx-step.agx-mcp { border-left-color: #a371f7; }
+.agx-mcp-line { font-size: 11px; color: var(--fg-dim); } .agx-mcp-err { color: #f85149; }
+.agx-approve { border: 1px solid #a371f7; border-radius: 4px; padding: 6px; font-size: 12px; display: flex; flex-direction: column; gap: 4px; }
+.agx-approve pre { max-height: 140px; overflow: auto; font: 11px Consolas, monospace; margin: 0; white-space: pre-wrap; }
+.agx-approve-b { display: flex; gap: 6px; }
+.mcpc-list { font-size: 12px; } .mcpc-list li { margin: 2px 0; } .mcpc-tools { color: var(--fg-dim); font-size: 11px; }

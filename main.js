@@ -317,7 +317,7 @@ const MENU = [
     { label: 'Send HTTP Request (.http file)', key: 'Ctrl+Alt+S', cmd: 'httpSendRequest', editor: true },
     { label: 'Execute SQL (.sql file)', key: 'Ctrl+Shift+E', cmd: 'executeSql', editor: true },
     { label: 'AI', submenu: [
-      { label: 'Agent (do a task in the code)', cmd: 'aiAgent' }, { label: 'Inline Completions On / Off', cmd: 'toggleAiCompletions' }, '-',
+      { label: 'Agent (do a task in the code)', cmd: 'aiAgent' }, { label: 'Inline Completions On / Off', cmd: 'toggleAiCompletions' }, { label: 'MCP Servers...', cmd: 'aiMcpServers' }, '-',
       { label: 'Explain', cmd: 'aiExplain' }, { label: 'Fix', cmd: 'aiFix' }, { label: 'Write Tests', cmd: 'aiTests' }, { label: 'Document', cmd: 'aiDocument' },
       '-', { label: 'New Chat', cmd: 'aiNewChat' }, { label: 'Provider and API Key...', cmd: 'aiSettings' }
     ] },
@@ -623,7 +623,7 @@ const services = [
   require('./main/httpclient'), require('./main/spellcheck'), require('./main/endpoints'),
   require('./main/ai'), require('./main/containers'), require('./main/database'), require('./main/settingssync'),
   require('./main/localhistory'), require('./main/trust'), require('./main/mcp'), require('./main/projectfiles'),
-  require('./main/themes'), require('./main/dotnettools')
+  require('./main/themes'), require('./main/dotnettools'), require('./main/nodeheap'), require('./main/mcpclient')
 ];
 for (const s of services) s.register({ ipcMain: ipc, send, broadcast, ownerId, app, SKIP_DIRS, procPid: (id) => { const p = procs.get(id); return p ? p.child.pid : null; } });
 
@@ -639,7 +639,7 @@ app.whenReady().then(() => {
   folders.forEach((f) => createWindow({ open: f, restoreTabs: true }));
 });
 // app.quit() skips window-all-closed, so the session is written when the app really ends
-app.on('will-quit', () => saveSession());
+app.on('will-quit', () => { saveSession(); for (const s of services) { try { s.stopAll && s.stopAll(); } catch {} } });
 app.on('window-all-closed', () => {
   for (const id of [...procs.keys()]) { try { killProc(id); } catch {} }
   for (const s of services) { try { s.dispose && s.dispose(); } catch {} }
