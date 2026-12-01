@@ -365,6 +365,7 @@
         <div class="dbx-right">
           <div class="dbx-query"><textarea id="dbxSql" spellcheck="false" placeholder="SQL (Ctrl+Enter runs; Ctrl+Shift+E in a .sql file)"></textarea><button id="dbxExec" class="primary">▶ Execute</button></div>
           <div id="dbxResultMsg" class="dlg-desc"></div>
+          <div id="dbxEditBar" class="dbx-editbar hidden"><button id="dbxAddRow" title="Add a row">＋ Row</button><button id="dbxSaveEdits" class="primary">💾 Save</button><button id="dbxDiscard">Discard</button><span id="dbxEditMsg" class="dlg-desc"></span></div>
           <div class="dbx-grid-wrap"><table id="dbxGrid" class="var-table dbx-grid"></table></div>
         </div>
       </div>
@@ -630,6 +631,7 @@
   <script src="decompile.js"></script>
   <script src="efcore.js"></script>
   <script src="aiagent.js"></script>
+  <script src="nextedit.js"></script>
   <script src="publish.js"></script>
   <script src="trust.js"></script>
   <script src="extensions.js"></script>

@@ -9,6 +9,7 @@ const { spawn } = require('child_process');
 const path = require('path');
 const fsp = require('fs/promises');
 
+const mcpauth = require('./mcpauth');
 const PROTOCOL = '2025-06-18';
 const CLIENT = { name: 'Nova IDE', version: require('../package.json').version };
 const clients = new Map(); // owner -> Map(name -> client)
@@ -30,7 +31,7 @@ function normalize(name, c, source) {
   }
   if (type === 'http' || type === 'streamable-http' || type === 'sse') {
     if (!c.url) return { name, source, error: 'no url' };
-    return { name, source, kind: 'http', url: expand(c.url), headers: expand(c.headers || {}), legacySse: type === 'sse' };
+    return { name, source, kind: 'http', url: expand(c.url), headers: expand(c.headers || {}), legacySse: type === 'sse', oauth: c.oauth || null };
   }
   return { name, source, error: `unknown type ${type}` };
 }
@@ -104,22 +105,35 @@ class StdioClient {
   close() { try { this.proc.stdin.end(); } catch {} setTimeout(() => { try { this.proc.kill(); } catch {} }, 500); }
 }
 
+// a 401 the user can fix by signing in (AI > MCP Servers > Sign in)
+class AuthNeeded extends Error {
+  constructor(challenge) { super('sign-in needed'); this.needsAuth = true; this.challenge = challenge; }
+}
+const hasAuthHeader = (h) => Object.keys(h || {}).some((k) => k.toLowerCase() === 'authorization');
 class HttpClient {
   constructor(cfg) { this.cfg = cfg; this.seq = 0; this.session = null; }
-  async post(body, timeoutMs) {
+  async post(body, timeoutMs, retried) {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), timeoutMs);
     try {
+      // OAuth: the stored token for this server (refreshed when expired), unless the entry sets its own header
+      const token = hasAuthHeader(this.cfg.headers) ? null : await mcpauth.accessToken(this.cfg.url);
       const res = await fetch(this.cfg.url, {
         method: 'POST', signal: ctl.signal,
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': PROTOCOL, ...(this.session ? { 'Mcp-Session-Id': this.session } : {}), ...this.cfg.headers },
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': PROTOCOL, ...(this.session ? { 'Mcp-Session-Id': this.session } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...this.cfg.headers },
         body: JSON.stringify(body)
       });
       const sid = res.headers.get('mcp-session-id');
       if (sid) this.session = sid;
+      if (res.status === 401 && !hasAuthHeader(this.cfg.headers)) {
+        await res.text().catch(() => {});
+        // an expired / revoked token: refresh once, else ask the user to sign in
+        if (token && !retried && await mcpauth.accessToken(this.cfg.url, { forceRefresh: true })) { clearTimeout(t); return this.post(body, timeoutMs, true); }
+        throw new AuthNeeded(mcpauth.parseChallenge(res.headers.get('www-authenticate')));
+      }
       if (res.status === 202 || body.id == null) return null;
       const text = await res.text();
-      if (!res.ok) throw new Error(`HTTP ${res.status}${res.status === 401 ? ' (sign-in / token needed: add an Authorization header to the server entry)' : ''}: ${text.slice(0, 200)}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}${res.status === 401 ? ' (the Authorization header of the server entry was refused)' : ''}: ${text.slice(0, 200)}`);
       const type = res.headers.get('content-type') || '';
       const msgs = [];
       if (/text\/event-stream/.test(type)) {
@@ -179,9 +193,13 @@ async function list(owner, { root, servers: userServers, novaPort, only, project
     if (s.error) { out.push({ name: s.name, source: s.source, error: s.error, tools: [] }); return; }
     let entry = mine.get(s.name);
     if (!entry) {
-      try { entry = { key: key(s), client: await connect(s, root) }; mine.set(s.name, entry); } catch (e) { out.push({ name: s.name, source: s.source, kind: s.kind, error: e.message, tools: [] }); return; }
+      try { entry = { key: key(s), client: await connect(s, root) }; mine.set(s.name, entry); } catch (e) {
+        out.push({ name: s.name, source: s.source, kind: s.kind, error: e.needsAuth ? `sign-in needed (${new URL(s.url).host})` : e.message, needsAuth: !!e.needsAuth, tools: [] });
+        return;
+      }
     }
-    out.push({ name: s.name, source: s.source, kind: s.kind, server: entry.client.info || null, tools: entry.client.tools.map((t) => ({ name: t.name, description: t.description || '', inputSchema: t.inputSchema || { type: 'object', properties: {} }, readOnly: !!(t.annotations && t.annotations.readOnlyHint) })) });
+    const signedIn = s.kind === 'http' && !!(await mcpauth.get(s.url));
+    out.push({ name: s.name, source: s.source, kind: s.kind, signedIn, server: entry.client.info || null, tools: entry.client.tools.map((t) => ({ name: t.name, description: t.description || '', inputSchema: t.inputSchema || { type: 'object', properties: {} }, readOnly: !!(t.annotations && t.annotations.readOnlyHint) })) });
   }));
   out.sort((a, b) => cfgs.findIndex((x) => x.name === a.name) - cfgs.findIndex((x) => x.name === b.name));
   return { servers: out, projectSkipped: cfgs.projectSkipped || 0 };
@@ -207,6 +225,31 @@ async function call(owner, server, tool, args) {
     return { content: resultText(r), isError: !!(r && r.isError) };
   } catch (e) { return { error: e.message }; }
 }
+// OAuth sign-in for one HTTP server (browser + loopback), then it reconnects on the next list
+async function signIn(owner, name, o = {}) {
+  const s = (await configured(o.root, o.servers, o.novaPort, o.project !== false)).find((x) => x.name === name);
+  if (!s || s.kind !== 'http') return { error: `${name} is not an HTTP MCP server` };
+  try {
+    // the 401's WWW-Authenticate names the resource metadata
+    let challenge = {};
+    try {
+      const r = await fetch(s.url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': PROTOCOL }, body: JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: CLIENT } }) });
+      challenge = mcpauth.parseChallenge(r.headers.get('www-authenticate'));
+      await r.text().catch(() => {});
+    } catch {}
+    const t = await mcpauth.signIn(s.url, { challenge, clientId: s.oauth && s.oauth.clientId, clientSecret: s.oauth && s.oauth.clientSecret, callbackPort: s.oauth && s.oauth.callbackPort });
+    const mine = clients.get(owner);
+    if (mine && mine.get(name)) { mine.get(name).client.close(); mine.delete(name); }
+    return { ok: true, issuer: t.issuer, scope: t.scope || null };
+  } catch (e) { return { error: e.message }; }
+}
+async function signOut(owner, name, o = {}) {
+  const s = (await configured(o.root, o.servers, o.novaPort, o.project !== false)).find((x) => x.name === name);
+  if (!s || s.kind !== 'http') return { error: `${name} is not an HTTP MCP server` };
+  const mine = clients.get(owner);
+  if (mine && mine.get(name)) { mine.get(name).client.close(); mine.delete(name); }
+  return { ok: await mcpauth.forget(s.url) };
+}
 function stop(owner) {
   const mine = clients.get(owner);
   if (!mine) return;
@@ -215,11 +258,14 @@ function stop(owner) {
 }
 
 module.exports = {
-  expand, normalize, configured, list, call, stop, resultText, StdioClient, HttpClient, _clients: clients,
-  register({ ipcMain, ownerId }) {
+  expand, normalize, configured, list, call, stop, signIn, signOut, AuthNeeded, resultText, StdioClient, HttpClient, _clients: clients,
+  register({ ipcMain, ownerId, app }) {
+    try { mcpauth.init({ app, safeStorage: require('electron').safeStorage }); } catch { /* unit tests */ }
     ipcMain.handle('mcpc:list', async (_e, o) => { try { return await list(ownerId(), o || {}); } catch (e) { return { error: e.message, servers: [] }; } });
     ipcMain.handle('mcpc:call', (_e, { server, tool, args }) => call(ownerId(), server, tool, args));
     ipcMain.handle('mcpc:stop', () => { stop(ownerId()); return true; });
+    ipcMain.handle('mcpc:signIn', (_e, name, o) => signIn(ownerId(), name, o || {}));
+    ipcMain.handle('mcpc:signOut', (_e, name, o) => signOut(ownerId(), name, o || {}));
   },
   windowClosed(id) { stop(id); },
   stopAll() { for (const o of [...clients.keys()]) stop(o); }

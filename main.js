@@ -317,7 +317,7 @@ const MENU = [
     { label: 'Send HTTP Request (.http file)', key: 'Ctrl+Alt+S', cmd: 'httpSendRequest', editor: true },
     { label: 'Execute SQL (.sql file)', key: 'Ctrl+Shift+E', cmd: 'executeSql', editor: true },
     { label: 'AI', submenu: [
-      { label: 'Agent (do a task in the code)', cmd: 'aiAgent' }, { label: 'Inline Completions On / Off', cmd: 'toggleAiCompletions' }, { label: 'MCP Servers...', cmd: 'aiMcpServers' }, '-',
+      { label: 'Agent (do a task in the code)', cmd: 'aiAgent' }, { label: 'Inline Completions On / Off', cmd: 'toggleAiCompletions' }, { label: 'Next-Edit Suggestions On / Off', cmd: 'toggleAiNextEdit' }, { label: 'MCP Servers...', cmd: 'aiMcpServers' }, '-',
       { label: 'Explain', cmd: 'aiExplain' }, { label: 'Fix', cmd: 'aiFix' }, { label: 'Write Tests', cmd: 'aiTests' }, { label: 'Document', cmd: 'aiDocument' },
       '-', { label: 'New Chat', cmd: 'aiNewChat' }, { label: 'Provider and API Key...', cmd: 'aiSettings' }
     ] },

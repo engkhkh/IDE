@@ -338,6 +338,23 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Editing rows, next-edit suggestions, MCP sign-in (Phase 28)
+
+- **Edit table rows** in the Database Explorer (SQLite, PostgreSQL, SQL Server): after Select Top 200 Rows of a table
+  with a primary key, double-click a cell to change it (Enter / Tab / Esc), right-click for Set to NULL, Delete Row
+  or Undo Changes in Row, ＋ Row to add one (generated keys and unset cells keep their defaults). Changes stay
+  coloured until **💾 Save**, which runs them as one transaction — if a row was changed or deleted meanwhile, or a
+  constraint fails, nothing is saved and your edits stay; Discard drops them. Tables without a primary key and other
+  queries are read-only.
+- **AI next-edit suggestions** (AI ▸ Next-Edit Suggestions, setting `aiNextEdit`): after you change code, the model
+  proposes the edit that naturally follows — the other calls of a function you just changed, the next line of the
+  same pattern. The target lines are marked with the old → new text; Tab jumps there, Tab again applies it (one Undo
+  step), Esc dismisses. Uses `aiInlineModel` when set.
+- **Sign in to MCP servers** that need it (OAuth): AI ▸ MCP Servers shows 🔑 Sign in for a server that answers 401;
+  your browser opens the server's sign-in page and comes back to Nova (discovery, automatic client registration,
+  PKCE). Tokens are stored per server, encrypted, and refreshed; Sign out forgets them. A server entry can name a
+  fixed client: `"oauth": { "clientId": "...", "callbackPort": 33418 }`.
+
 ## PostgreSQL and SQL Server, MCP servers for the agent, Node.js heap snapshots (Phase 27)
 
 - **Database Explorer** (View ▸ Database Explorer, ＋): besides SQLite files, connect to **PostgreSQL** and

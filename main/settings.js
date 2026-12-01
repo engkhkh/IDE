@@ -21,6 +21,7 @@ const DEFAULTS = {
   aiBaseUrl: '',
   aiInlineCompletions: false, // grey AI suggestions while typing (Tab accepts)
   aiInlineModel: '',        // empty: the chat model
+  aiNextEdit: false,        // AI next-edit suggestions after you change code (Tab goes there, Tab applies)
   aiAgentMcp: true,         // agent mode also uses the tools of the MCP servers in .mcp.json / aiMcpServers
   aiMcpServers: {},         // your own MCP servers: { "name": { "command": "npx", "args": [...] } | { "type": "http", "url": "..." } }
   aiMcpConfirm: 'writes',   // ask before an MCP tool runs: always | writes (tools not marked read-only) | never

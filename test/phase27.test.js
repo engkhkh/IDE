@@ -105,7 +105,7 @@ test('MCP over Streamable HTTP: SSE answers, session id, headers, 401', async ()
     assert.ok(mcpc._clients.get('w-http').get('shop').client.session);
     assert.deepStrictEqual(await mcpc.call('w-http', 'shop', 'refund_order', { id: 1002, reason: 'late' }), { content: 'Refunded order 1002 (late)', isError: false });
     const denied = await mcpc.list('w-401', { servers: { shop: { type: 'http', url } } });
-    assert.match(denied.servers[0].error, /HTTP 401 \(sign-in \/ token needed/);
+    assert.deepStrictEqual([denied.servers[0].needsAuth, denied.servers[0].error], [true, `sign-in needed (127.0.0.1:${port})`]); // since 0.28: OAuth sign-in
   } finally { mcpc.stop('w-http'); mcpc.stop('w-401'); p.kill(); }
 });
 

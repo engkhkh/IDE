@@ -932,3 +932,18 @@ body.theme-hc .tab.active { outline: 1px solid var(--accent); }
 .agx-approve pre { max-height: 140px; overflow: auto; font: 11px Consolas, monospace; margin: 0; white-space: pre-wrap; }
 .agx-approve-b { display: flex; gap: 6px; }
 .mcpc-list { font-size: 12px; } .mcpc-list li { margin: 2px 0; } .mcpc-tools { color: var(--fg-dim); font-size: 11px; }
+
+/* ---------- Phase 28: editable rows, next-edit suggestions, MCP sign-in ---------- */
+.dbx-editbar { display: flex; gap: 6px; align-items: center; padding: 2px 0; }
+.dbx-grid td.dbx-dirty { background: rgba(210, 153, 34, .22); }
+.dbx-grid tr.dbx-del td { text-decoration: line-through; opacity: .55; }
+.dbx-grid tr.dbx-new td { background: rgba(63, 185, 80, .14); }
+.dbx-grid td.dbx-mark { width: 14px; color: var(--fg-dim); text-align: center; }
+.dbx-cell-input { width: 100%; min-width: 80px; font: 12px Consolas, monospace; background: var(--bg); color: var(--fg); border: 1px solid var(--accent); padding: 0 2px; box-sizing: border-box; }
+.ne-target { background: rgba(163, 113, 247, .13); }
+.ne-box { background: var(--bg-alt, #252526); border: 1px solid #a371f7; border-radius: 4px; padding: 4px 6px; max-width: 720px; box-shadow: 0 2px 8px rgba(0,0,0,.35); z-index: 5; }
+.ne-box pre { margin: 0; font: 12px Consolas, monospace; white-space: pre; overflow: hidden; }
+.ne-old { color: #f85149; text-decoration: line-through; opacity: .8; } .ne-new { color: #3fb950; }
+.ne-foot { font-size: 11px; color: var(--fg-dim); margin-top: 3px; }
+.ne-hint { background: #a371f7; color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 3px; white-space: nowrap; }
+.mcpc-auth { margin-left: 8px; font-size: 11px; padding: 0 6px; }

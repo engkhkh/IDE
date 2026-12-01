@@ -79,6 +79,26 @@ async function query(file, sql, limit = 1000) {
     return { error: e.message };
   } finally { db.close(); }
 }
+// grid edits (see dbserver.buildEdits): one transaction; each UPDATE / DELETE must hit exactly one row
+async function apply(file, ops) {
+  if (srv.isServer(file)) return srv.apply(file, ops);
+  let built;
+  try { built = srv.buildEdits('sqlite', ops); } catch (e) { return { error: e.message }; }
+  const { db, mtimeMs } = await open(file);
+  try {
+    db.run('BEGIN');
+    for (let i = 0; i < built.length; i++) {
+      try { db.run(built[i].sql, built[i].params); } catch (e) { db.run('ROLLBACK'); return srv.editError(i, built[i], e.message); }
+      const n = db.getRowsModified();
+      if (built[i].expect != null && n !== built[i].expect) { db.run('ROLLBACK'); return srv.editError(i, built[i], `${n} rows matched instead of 1 (changed or deleted meanwhile?)`); }
+    }
+    db.run('COMMIT');
+    const st = await fsp.stat(file);
+    if (st.mtimeMs !== mtimeMs) return { error: `${path.basename(file)} changed on disk meanwhile: nothing was written` };
+    await fsp.writeFile(file, Buffer.from(db.export()));
+    return { ok: true, count: built.length };
+  } catch (e) { return { error: e.message }; } finally { db.close(); }
+}
 async function create(file) {
   const S = await sqlite();
   const db = new S.Database();
@@ -88,7 +108,7 @@ async function create(file) {
 }
 
 module.exports = {
-  schema, query, create,
+  schema, query, create, apply,
   register({ ipcMain, app }) {
     try { srv.init({ app, safeStorage: require('electron').safeStorage }); } catch { /* unit tests */ }
     ipcMain.handle('db:connect', (_e, c, password, mode) => srv.connect(typeof c === 'string' ? c : srv.makeUrl(c), password, mode).then((r) => ({ ...r, url: typeof c === 'string' ? c : srv.makeUrl(c) })));
@@ -96,6 +116,7 @@ module.exports = {
     ipcMain.handle('db:parse', (_e, s) => { try { return srv.parseConnectionString(s); } catch (e) { return { error: e.message }; } });
     ipcMain.handle('db:schema', async (_e, file) => { try { return await schema(file); } catch (e) { return { error: e.message }; } });
     ipcMain.handle('db:query', (_e, file, sql, limit) => query(file, sql, limit));
+    ipcMain.handle('db:apply', (_e, file, ops) => apply(file, ops));
     ipcMain.handle('db:create', async (_e, file) => { try { return await create(file); } catch (e) { return { error: e.message }; } });
   }
 };

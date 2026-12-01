@@ -18,6 +18,7 @@ const SETTINGS_SCHEMA = [
   { key: 'debugInlineValues', label: 'Debugging: show values at the end of the lines while paused', type: 'bool' },
   { key: 'aiInlineCompletions', label: 'AI: inline completions while typing (Tab accepts; uses your AI Chat provider)', type: 'bool' },
   { key: 'aiInlineModel', label: 'AI: model for inline completions (empty: the chat model; a small fast one is best)', type: 'text' },
+  { key: 'aiNextEdit', label: 'AI: next-edit suggestions after you change code (Tab goes there, Tab applies, Esc dismisses)', type: 'bool' },
   { key: 'aiAgentMcp', label: 'AI: agent mode uses the tools of MCP servers (.mcp.json, your aiMcpServers)', type: 'bool' },
   { key: 'aiMcpConfirm', label: 'AI: ask before the agent runs an MCP tool', type: 'select', options: [['writes', 'Unless the tool is read-only'], ['always', 'Always'], ['never', 'Never']] },
   { key: 'nodeHeapAgent', label: 'Diagnostic Tools: heap snapshots of Node programs (adds a small agent through NODE_OPTIONS)', type: 'bool' },

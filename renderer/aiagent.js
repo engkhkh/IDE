@@ -97,7 +97,7 @@ async function agxMcpTools(box) {
   const tools = [];
   const parts = [];
   for (const s of r.servers || []) {
-    if (s.error) { parts.push(`<span class="agx-mcp-err" title="${escHtml(s.error)}">${escHtml(s.name)} ✗ ${escHtml(s.error.slice(0, 120))}</span>`); continue; }
+    if (s.error) { parts.push(`<span class="agx-mcp-err" title="${escHtml(s.error)}">${escHtml(s.name)} ✗ ${escHtml(s.error.slice(0, 120))}${s.needsAuth ? ' — AI ▸ MCP Servers to sign in' : ''}</span>`); continue; }
     for (const t of s.tools) {
       const name = agxMcpName(s.name, t.name);
       if (AGX_MCP.map.has(name)) continue;
@@ -261,11 +261,29 @@ Object.assign(commands, {
     head.innerHTML = `<b>MCP servers for agent mode</b>${state.settings.aiAgentMcp === false ? ' <span class="ai-error">(off: Options > AI)</span>' : ''}`;
     const ul = document.createElement('ul');
     ul.className = 'mcpc-list';
+    const opts = { root: state.root, servers: state.settings.aiMcpServers || {}, novaPort: state.settings.mcpPort, project: trusted };
     for (const s of r.servers || []) {
       const li = document.createElement('li');
+      li.dataset.server = s.name;
       li.innerHTML = s.error
         ? `<b>${escHtml(s.name)}</b> <span class="dlg-desc">(${s.source === 'user' ? 'yours' : '.mcp.json'})</span> <span class="ai-error">✗ ${escHtml(s.error)}</span>`
         : `<b>${escHtml(s.name)}</b> <span class="dlg-desc">(${s.source === 'user' ? 'yours' : '.mcp.json'}${s.server ? `, ${escHtml(s.server.name || '')} ${escHtml(s.server.version || '')}` : ''})</span> ✓ ${s.tools.length} tool${s.tools.length === 1 ? '' : 's'}<div class="mcpc-tools">${s.tools.map((t) => escHtml(t.name) + (t.readOnly ? ' (read-only)' : '')).join(', ')}</div>`;
+      // OAuth: Sign in (browser) / Sign out
+      if (s.needsAuth || s.signedIn) {
+        const b = document.createElement('button');
+        b.className = s.needsAuth ? 'primary mcpc-auth' : 'mcpc-auth';
+        b.textContent = s.needsAuth ? '🔑 Sign in' : 'Sign out';
+        b.onclick = async () => {
+          b.disabled = true;
+          b.textContent = s.needsAuth ? 'Waiting for the browser...' : 'Signing out...';
+          const x = s.needsAuth ? await api.mcpc.signIn(s.name, opts) : await api.mcpc.signOut(s.name, opts);
+          if (x.error) { status(`MCP ${s.name}: ${x.error}`); b.disabled = false; b.textContent = `✗ ${x.error.slice(0, 80)}`; return; }
+          status(s.needsAuth ? `Signed in to MCP server ${s.name}` : `Signed out of MCP server ${s.name}`);
+          box.el.remove();
+          commands.aiMcpServers();
+        };
+        li.appendChild(b);
+      }
       ul.appendChild(li);
     }
     if (!(r.servers || []).length) { const li = document.createElement('li'); li.className = 'dlg-desc'; li.textContent = 'None yet.'; ul.appendChild(li); }

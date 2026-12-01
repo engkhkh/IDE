@@ -282,6 +282,69 @@ function msShape(objs, cols, fks, idx, ver) {
   return { objects, dialect: 'mssql', server: ver ? `SQL Server ${ver[0]} (${ver[1]})` : 'SQL Server' };
 }
 
+// ---------------- grid edits: UPDATE / INSERT / DELETE by primary key, all or nothing ----------------
+// ops: [{ op: 'update', table: { schema, name }, set: [[col, value]], key: [[col, value]] } | { op: 'insert', values } | { op: 'delete', key }]
+// dialect: sqlite ("x", ?), postgres ("x", $n), mssql ([x], literals: tedious parameters need declared types)
+function msLiteral(v) {
+  if (v === null || v === undefined) return 'NULL';
+  if (typeof v === 'number' && Number.isFinite(v)) return String(v);
+  if (typeof v === 'boolean') return v ? '1' : '0';
+  return `N'${String(v).replace(/'/g, "''")}'`;
+}
+function buildEdits(dialect, ops) {
+  const q = dialect === 'mssql' ? msQuote : pgQuote;
+  return ops.map((o) => {
+    if (!o || !o.table || !o.table.name) throw new Error('bad edit');
+    const t = o.table.schema ? `${q(o.table.schema)}.${q(o.table.name)}` : q(o.table.name);
+    const params = [];
+    const ph = (v) => { if (dialect === 'mssql') return msLiteral(v); params.push(v === undefined ? null : v); return dialect === 'postgres' ? `$${params.length}` : '?'; };
+    const where = () => {
+      if (!o.key || !o.key.length) throw new Error(`${o.table.name}: no primary key to find the row`);
+      return o.key.map(([c, v]) => (v === null ? `${q(c)} IS NULL` : `${q(c)} = ${ph(v)}`)).join(' AND ');
+    };
+    let sql;
+    if (o.op === 'update') { if (!o.set || !o.set.length) throw new Error('nothing to update'); sql = `UPDATE ${t} SET ${o.set.map(([c, v]) => `${q(c)} = ${ph(v)}`).join(', ')} WHERE ${where()}`; }
+    else if (o.op === 'insert') sql = o.values && o.values.length ? `INSERT INTO ${t} (${o.values.map(([c]) => q(c)).join(', ')}) VALUES (${o.values.map(([, v]) => ph(v)).join(', ')})` : `INSERT INTO ${t} DEFAULT VALUES`;
+    else if (o.op === 'delete') sql = `DELETE FROM ${t} WHERE ${where()}`;
+    else throw new Error(`unknown edit ${o.op}`);
+    return { sql, params, expect: o.op === 'insert' ? null : 1, op: o.op };
+  });
+}
+const editError = (i, s, msg) => ({ error: `Change ${i + 1} (${s.op}): ${msg} — nothing was saved`, index: i });
+async function pgApply(c, pw, built) {
+  const db = await pgClient(c, pw);
+  try {
+    await db.query('BEGIN');
+    for (let i = 0; i < built.length; i++) {
+      let r;
+      try { r = await db.query(built[i].sql, built[i].params); } catch (e) { await db.query('ROLLBACK').catch(() => {}); return editError(i, built[i], e.message); }
+      if (built[i].expect != null && r.rowCount !== built[i].expect) { await db.query('ROLLBACK'); return editError(i, built[i], `${r.rowCount} rows matched instead of 1 (changed or deleted meanwhile?)`); }
+    }
+    await db.query('COMMIT');
+    return { ok: true, count: built.length };
+  } finally { db.end().catch(() => {}); }
+}
+async function msApply(c, pw, built) {
+  const conn = await msConnect(c, pw);
+  try {
+    await msBatch(conn, 'SET XACT_ABORT ON; BEGIN TRANSACTION', 1);
+    for (let i = 0; i < built.length; i++) {
+      let r;
+      try { r = await msBatch(conn, built[i].sql, 1); } catch (e) { await msBatch(conn, 'IF @@TRANCOUNT > 0 ROLLBACK', 1).catch(() => {}); return editError(i, built[i], e.message); }
+      if (built[i].expect != null && r.changes !== built[i].expect) { await msBatch(conn, 'ROLLBACK', 1); return editError(i, built[i], `${r.changes} rows matched instead of 1 (changed or deleted meanwhile?)`); }
+    }
+    await msBatch(conn, 'COMMIT', 1);
+    return { ok: true, count: built.length };
+  } finally { conn.close(); }
+}
+async function apply(url, ops) {
+  try {
+    const { c, pw } = await conn(url);
+    const built = buildEdits(c.kind === 'mssql' ? 'mssql' : 'postgres', ops);
+    return c.kind === 'mssql' ? await msApply(c, pw, built) : await pgApply(c, pw, built);
+  } catch (e) { return { error: e.message }; }
+}
+
 // ---------------- entry points ----------------
 async function conn(url, password) {
   const c = parseUrl(url);
@@ -309,12 +372,12 @@ async function connect(url, password, mode) {
     if (c.kind === 'mssql') { const r = await msRun(c, pw, "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(64))", 1); server = `SQL Server ${r.results[0].rows[0][0]}`; }
     else { const db = await pgClient(c, pw); try { server = `PostgreSQL ${(await db.query('SHOW server_version')).rows[0].server_version}`; } finally { db.end().catch(() => {}); } }
     if (mode === 'save') { sessionPasswords.delete(url); await setPassword(url, password); }
-    else if (mode === 'session') { sessionPasswords.set(url, password); await setPassword(url, null); }
+    else if (mode === 'session') { await setPassword(url, null); sessionPasswords.set(url, password); } // (setPassword(null) also clears the session copy: forget the saved one first)
     return { ok: true, server };
   } catch (e) { return { error: e.message || String(e) }; }
 }
 
 module.exports = {
-  isServer, kindOf, parseUrl, makeUrl, parseConnectionString, splitGo, msShape, cellValue, schema, query, connect, setPassword, getPassword,
+  isServer, kindOf, parseUrl, makeUrl, buildEdits, msLiteral, editError, apply, parseConnectionString, splitGo, msShape, cellValue, schema, query, connect, setPassword, getPassword,
   init({ app, safeStorage }) { safe = safeStorage || null; secretsFile = path.join(app.getPath('userData'), 'db-secrets.json'); }
 };

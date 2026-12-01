@@ -3,7 +3,7 @@
 // table for its first rows; a query box (Ctrl+Enter) and Ctrl+Shift+E in a .sql file run SQL on the chosen database.
 'use strict';
 
-const DBX = { conns: [], current: null, schema: null, open: new Set() };
+const DBX = { conns: [], current: null, schema: null, open: new Set(), res: null, changes: new Map(), deleted: new Set(), added: [], editTarget: null };
 const dbxIsServer = (c) => /^(postgres|postgresql|mssql):\/\//i.test(c || '');
 // postgres://nova@127.0.0.1:5432/shop -> 🐘 shop on 127.0.0.1:5432 (nova)
 function dbxLabel(c) {
@@ -93,17 +93,24 @@ const dbxQ = (n) => (dbxDialect() === 'mssql' ? `[${String(n).replace(/]/g, ']]'
 const dbxFull = (o) => (o.schema ? `${dbxQ(o.schema)}.${dbxQ(o.name.split('.').pop())}` : dbxQ(o.name));
 function dbxSelectTop(o) {
   $('#dbxSql').value = o.selectTop || `SELECT * FROM ${dbxQuote(o.name)} LIMIT 200;`;
+  DBX.editTarget = o;
   return dbxRun();
 }
 
 async function dbxRun(sql = $('#dbxSql').value) {
   if (!DBX.current) return status('Choose a database first');
   if (!sql.trim()) return;
+  // the rows of Select Top 200 Rows can be edited (the table and its primary key are known)
+  const target = DBX.editTarget && sql === (DBX.editTarget.selectTop || '') ? DBX.editTarget : null;
+  DBX.editTarget = null;
+  if (!dbxConfirmDiscard()) return;
   showPanel('database');
   $('#dbxResultMsg').textContent = 'Running...';
   const r = await api.db.query(DBX.current, sql);
   const grid = $('#dbxGrid');
   grid.innerHTML = '';
+  DBX.res = null;
+  dbxEditBar();
   if (r.error) { $('#dbxResultMsg').textContent = `Error: ${r.error}`; $('#dbxResultMsg').classList.add('dbx-err'); return r; }
   $('#dbxResultMsg').classList.remove('dbx-err');
   const last = r.results[r.results.length - 1];
@@ -113,28 +120,173 @@ async function dbxRun(sql = $('#dbxSql').value) {
   if (r.saved) parts.push(`saved to ${baseName(DBX.current)}`);
   $('#dbxResultMsg').textContent = `${parts.join(' · ') || 'Done'} · ${r.ms} ms`;
   if (last) {
-    const head = document.createElement('tr');
-    for (const c of last.columns) { const th = document.createElement('th'); th.textContent = c; head.appendChild(th); }
-    const thead = document.createElement('thead');
-    thead.appendChild(head);
-    const tbody = document.createElement('tbody');
-    for (const row of last.rows) {
-      const tr = document.createElement('tr');
-      for (const v of row) {
-        const td = document.createElement('td');
-        if (v === null) { td.textContent = 'NULL'; td.className = 'dbx-null'; }
-        else if (v && typeof v === 'object' && 'blob' in v) { td.textContent = `(blob, ${v.blob} bytes)`; td.className = 'dbx-null'; }
-        else td.textContent = String(v);
-        tr.appendChild(td);
-      }
-      tbody.appendChild(tr);
+    DBX.res = { columns: last.columns, rows: last.rows, more: last.more, edit: null, sql, connection: DBX.current };
+    if (target && r.results.length === 1) {
+      const pk = target.columns.filter((c) => c.pk).map((c) => last.columns.indexOf(c.name));
+      DBX.res.edit = pk.length && pk.every((i) => i >= 0) ? { o: target, pk } : { o: target, pk: null };
     }
-    grid.append(thead, tbody);
+    dbxResetEdits();
+    dbxRenderGrid();
   }
   if (r.saved || r.ddl || (dbxIsServer(DBX.current) && r.changes)) dbxLoad();
   bus.emit('dbQuery', r);
   return r;
 }
+// ---------------- editing rows (Select Top 200 Rows of a table with a primary key) ----------------
+// changes stay pending (coloured) until Save, which runs them as one transaction; Discard drops them
+function dbxResetEdits() { DBX.changes = new Map(); DBX.deleted = new Set(); DBX.added = []; }
+const dbxPending = () => (DBX.res && DBX.res.edit ? [...DBX.changes.values()].filter((m) => m.size).length + DBX.deleted.size + DBX.added.length : 0);
+function dbxConfirmDiscard() {
+  const n = dbxPending();
+  return !n || confirm(`Discard ${n} unsaved change(s) to the rows?`);
+}
+const dbxIsBlob = (v) => v && typeof v === 'object' && 'blob' in v;
+function dbxCellText(td, v) {
+  td.classList.remove('dbx-null');
+  if (v === undefined) { td.textContent = '(default)'; td.classList.add('dbx-null'); }
+  else if (v === null) { td.textContent = 'NULL'; td.classList.add('dbx-null'); }
+  else if (dbxIsBlob(v)) { td.textContent = `(blob, ${v.blob} bytes)`; td.classList.add('dbx-null'); }
+  else td.textContent = String(v);
+}
+function dbxRenderGrid() {
+  const res = DBX.res;
+  const grid = $('#dbxGrid');
+  grid.innerHTML = '';
+  if (!res) return;
+  const head = document.createElement('tr');
+  if (res.edit && res.edit.pk) head.appendChild(document.createElement('th'));
+  res.columns.forEach((c, i) => { const th = document.createElement('th'); th.textContent = c; if (res.edit && res.edit.pk && res.edit.pk.includes(i)) th.textContent = `🔑 ${c}`; head.appendChild(th); });
+  const thead = document.createElement('thead');
+  thead.appendChild(head);
+  const tbody = document.createElement('tbody');
+  const editable = !!(res.edit && res.edit.pk);
+  const addRow = (row, ri, isNew) => {
+    const tr = document.createElement('tr');
+    tr.dataset.row = isNew ? `n${ri}` : String(ri);
+    const del = !isNew && DBX.deleted.has(ri);
+    if (del) tr.className = 'dbx-del';
+    if (isNew) tr.className = 'dbx-new';
+    if (editable) { const m = document.createElement('td'); m.className = 'dbx-mark'; m.textContent = isNew ? '＋' : del ? '✕' : ''; tr.appendChild(m); }
+    row.forEach((v0, ci) => {
+      const td = document.createElement('td');
+      const ch = !isNew && DBX.changes.get(ri);
+      const v = ch && ch.has(ci) ? ch.get(ci) : v0;
+      if (ch && ch.has(ci)) td.classList.add('dbx-dirty');
+      dbxCellText(td, v);
+      td.dataset.col = String(ci);
+      if (editable) {
+        td.onclick = (e) => { if (e.detail === 2 && !del) dbxEditCell(td, ri, ci, isNew); };
+        td.oncontextmenu = (e) => { e.preventDefault(); popup(e.clientX, e.clientY, [
+          { label: 'Edit Cell', run: () => dbxEditCell(td, ri, ci, isNew), disabled: del || dbxIsBlob(v) },
+          { label: 'Set to NULL', run: () => dbxSetCell(ri, ci, isNew, null), disabled: del },
+          ...(isNew ? [{ label: 'Set to Default', run: () => dbxSetCell(ri, ci, true, undefined) }, { label: 'Remove New Row', run: () => { DBX.added.splice(ri, 1); dbxRenderGrid(); dbxEditBar(); } }]
+            : [{ label: del ? 'Undo Delete Row' : 'Delete Row', run: () => { if (del) DBX.deleted.delete(ri); else DBX.deleted.add(ri); dbxRenderGrid(); dbxEditBar(); } },
+              ...(ch && ch.size ? [{ label: 'Undo Changes in Row', run: () => { DBX.changes.delete(ri); dbxRenderGrid(); dbxEditBar(); } }] : [])]),
+          '-',
+          { label: 'Copy Value', run: () => navigator.clipboard.writeText(v == null ? '' : String(v)).catch(() => {}) }
+        ]); };
+      } else td.oncontextmenu = (e) => { e.preventDefault(); popup(e.clientX, e.clientY, [{ label: 'Copy Value', run: () => navigator.clipboard.writeText(v == null ? '' : String(v)).catch(() => {}) }]); };
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  };
+  res.rows.forEach((row, ri) => addRow(row, ri, false));
+  DBX.added.forEach((row, ri) => addRow(row, ri, true));
+  grid.append(thead, tbody);
+  dbxEditBar();
+}
+function dbxSetCell(ri, ci, isNew, v) {
+  if (isNew) DBX.added[ri][ci] = v;
+  else {
+    const orig = DBX.res.rows[ri][ci];
+    const m = DBX.changes.get(ri) || new Map();
+    // back to the original value: not a change any more (compare as text: the grid shows text)
+    if ((v === null && orig === null) || (v != null && orig != null && String(v) === String(orig))) m.delete(ci); else m.set(ci, v);
+    DBX.changes.set(ri, m);
+  }
+  dbxRenderGrid();
+}
+function dbxEditCell(td, ri, ci, isNew) {
+  const cur = isNew ? DBX.added[ri][ci] : (DBX.changes.get(ri) && DBX.changes.get(ri).has(ci) ? DBX.changes.get(ri).get(ci) : DBX.res.rows[ri][ci]);
+  if (dbxIsBlob(cur)) return status('Binary values can\'t be edited here');
+  const input = document.createElement('input');
+  input.className = 'dbx-cell-input';
+  input.value = cur == null ? '' : String(cur);
+  input.placeholder = cur === null ? 'NULL' : cur === undefined ? '(default)' : '';
+  td.textContent = '';
+  td.appendChild(input);
+  input.focus();
+  input.select();
+  let done = false;
+  const finish = (save, move) => {
+    if (done) return;
+    done = true;
+    // an untouched NULL / default stays as it was
+    if (save && !(input.value === '' && cur == null)) dbxSetCell(ri, ci, isNew, input.value); else dbxRenderGrid();
+    if (move) {
+      const next = ci + move;
+      if (next >= 0 && next < DBX.res.columns.length) { const t = $(`#dbxGrid tr[data-row="${isNew ? `n${ri}` : ri}"] td[data-col="${next}"]`); if (t) dbxEditCell(t, ri, next, isNew); }
+    }
+  };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+    else if (e.key === 'Tab') { e.preventDefault(); finish(true, e.shiftKey ? -1 : 1); }
+  });
+  input.addEventListener('blur', () => finish(true));
+}
+function dbxAddRow() {
+  if (!DBX.res || !DBX.res.edit || !DBX.res.edit.pk) return;
+  DBX.added.push(DBX.res.columns.map(() => undefined));
+  dbxRenderGrid();
+  const tr = $(`#dbxGrid tr[data-row="n${DBX.added.length - 1}"]`);
+  if (tr) { tr.scrollIntoView({ block: 'nearest' }); const o = DBX.res.edit.o; const first = DBX.res.columns.findIndex((c) => { const col = o.columns.find((x) => x.name === c); return !(col && col.pk && col.default); }); dbxEditCell(tr.querySelector(`td[data-col="${Math.max(0, first)}"]`), DBX.added.length - 1, Math.max(0, first), true); }
+}
+// the pending changes as edits for the main process (rows found by their primary key's original values)
+function dbxOps() {
+  const { o, pk } = DBX.res.edit;
+  const table = { schema: o.schema || null, name: o.schema ? o.name.split('.').pop() : o.name };
+  const key = (ri) => pk.map((ci) => [DBX.res.columns[ci], DBX.res.rows[ri][ci]]);
+  const ops = [];
+  for (const ri of [...DBX.deleted].sort((a, b) => a - b)) ops.push({ op: 'delete', table, key: key(ri) });
+  for (const [ri, m] of DBX.changes) if (m.size && !DBX.deleted.has(ri)) ops.push({ op: 'update', table, set: [...m].map(([ci, v]) => [DBX.res.columns[ci], v]), key: key(ri) });
+  for (const row of DBX.added) ops.push({ op: 'insert', table, values: row.map((v, ci) => [DBX.res.columns[ci], v]).filter(([, v]) => v !== undefined) });
+  return ops;
+}
+async function dbxSaveEdits() {
+  if (!dbxPending()) return null;
+  const ops = dbxOps();
+  const counts = { update: 0, insert: 0, delete: 0 };
+  ops.forEach((x) => counts[x.op]++);
+  $('#dbxEditMsg').textContent = 'Saving...';
+  const r = await api.db.apply(DBX.res.connection, ops);
+  if (r.error) { $('#dbxEditMsg').textContent = `Error: ${r.error}`; $('#dbxEditMsg').classList.add('dbx-err'); return r; }
+  const what = [counts.update && `${counts.update} updated`, counts.insert && `${counts.insert} inserted`, counts.delete && `${counts.delete} deleted`].filter(Boolean).join(', ');
+  const o = DBX.res.edit.o;
+  dbxResetEdits();
+  $('#dbxSql').value = DBX.res.sql;
+  DBX.editTarget = o;
+  await dbxRun(DBX.res.sql);
+  $('#dbxEditMsg').textContent = `Saved: ${what}`;
+  status(`Saved: ${what}`);
+  dbxLoad();
+  bus.emit('dbEditsSaved', { ops, counts });
+  return { ...r, counts };
+}
+function dbxEditBar() {
+  const bar = $('#dbxEditBar');
+  const res = DBX.res;
+  bar.classList.toggle('hidden', !(res && res.edit));
+  if (!res || !res.edit) return;
+  const n = dbxPending();
+  $('#dbxEditMsg').classList.remove('dbx-err');
+  $('#dbxEditMsg').textContent = !res.edit.pk ? `${res.edit.o.name} has no primary key: rows are read-only` : n ? `${n} unsaved change(s)` : 'Double-click a cell to edit; right-click for NULL / Delete Row';
+  $('#dbxAddRow').disabled = !res.edit.pk;
+  $('#dbxSaveEdits').disabled = !n;
+  $('#dbxDiscard').disabled = !n;
+  $('#dbxSaveEdits').textContent = n ? `💾 Save (${n})` : '💾 Save';
+}
+
 function dbxSaved() { try { return JSON.parse(localStorage.getItem(dbxKey()) || '[]'); } catch { return []; } }
 async function dbxRemember(c) {
   const saved = dbxSaved();
@@ -262,7 +414,7 @@ commands.executeSql = () => {
   return dbxRun(sel && !sel.isEmpty() ? tab.model.getValueInRange(sel) : tab.model.getValue());
 };
 bus.on('ready', () => {
-  $('#dbxConn').onchange = (e) => { DBX.current = e.target.value || null; DBX.open.clear(); dbxLoad(); };
+  $('#dbxConn').onchange = (e) => { if (!dbxConfirmDiscard()) { e.target.value = DBX.current || ''; return; } DBX.res = null; dbxResetEdits(); dbxRenderGrid(); dbxEditBar(); DBX.current = e.target.value || null; DBX.open.clear(); dbxLoad(); };
   $('#dbxRefresh').onclick = () => dbxDiscover();
   $('#dbxAdd').onclick = (e) => { e.stopPropagation(); dbxAdd(e); };
   $('#dbxRemove').onclick = () => dbxRemove();
@@ -274,6 +426,9 @@ bus.on('ready', () => {
   $('#dbcOk').onclick = () => dbcTest(true);
   $('#dbcCancel').onclick = () => $('#dbcDlg').classList.add('hidden');
   $('#dbxExec').onclick = () => dbxRun();
+  $('#dbxAddRow').onclick = () => dbxAddRow();
+  $('#dbxSaveEdits').onclick = () => dbxSaveEdits();
+  $('#dbxDiscard').onclick = () => { dbxResetEdits(); dbxRenderGrid(); };
   $('#dbxSql').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); dbxRun(); } });
   editor.addCommand(monacoRef.KeyMod.CtrlCmd | monacoRef.KeyMod.Shift | monacoRef.KeyCode.KeyE, () => commands.executeSql());
 });
