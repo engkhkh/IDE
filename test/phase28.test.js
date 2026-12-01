@@ -70,7 +70,7 @@ test('next edit: the model\'s JSON -> a suggestion that still fits the file (or 
   vm.runInContext(`${fnSrc('nextedit.js', 'neParse')}; this.f = neParse;`, ctx);
   const p = (t) => J(ctx.f(t, model));
   assert.deepStrictEqual(p('```json\n{"start_line": 4, "end_line": 5, "new_text": "const a = area(2, 3, 1);\\nconst b = area(4, 5, 1);", "reason": "new depth parameter"}\n```'),
-    { start: 4, end: 5, old: 'const a = area(2, 3);\nconst b = area(4, 5);', newText: 'const a = area(2, 3, 1);\nconst b = area(4, 5, 1);', reason: 'new depth parameter' });
+    { start: 4, end: 5, old: 'const a = area(2, 3);\nconst b = area(4, 5);', newText: 'const a = area(2, 3, 1);\nconst b = area(4, 5, 1);', reason: 'new depth parameter', file: null }); // file: since 0.29 (other files)
   assert.strictEqual(p('Sure! {"start_line": 2, "new_text": "  return w * h * d;"}').end, 2);
   assert.strictEqual(p('{"none": true}'), null);
   assert.strictEqual(p('{"start_line": 2, "end_line": 2, "new_text": "  return w * h;"}'), null, 'no change');

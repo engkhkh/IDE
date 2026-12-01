@@ -43,7 +43,7 @@ Legend: ✅ has it · ◐ partly · ❌ no · **new** = added to Nova in Phase 2
 | **Docker / container tools, Compose** | ✅ **new in 0.23** (Containers window; no debugging inside containers) | ✅ | ✅ | Ext. |
 | **Database explorer / SQL editor** | ✅ SQLite (0.23), **PostgreSQL and SQL Server (0.27)**, **editing rows (0.28)** | ◐ (SQL Server Object Explorer) | ✅ (DataGrip engine) | Ext. |
 | Remote development (SSH, WSL, containers) | ❌ | ◐ | ✅ (Gateway) | ✅ |
-| Publish (folder, Azure) | ◐ **new in 0.26** (folder profiles, .pubxml; no Azure) | ✅ | ✅ | Ext. |
+| Publish (folder, Azure) | ✅ folder profiles (0.26), **Azure App Service zip deploy (0.29)**, .pubxml | ✅ | ✅ | Ext. |
 
 ## Source control and collaboration
 
@@ -58,7 +58,7 @@ Legend: ✅ has it · ◐ partly · ❌ no · **new** = added to Nova in Phase 2
 
 | Feature | Nova 0.21 | Visual Studio 2026 | Rider | VS Code |
 |---|---|---|---|---|
-| **AI chat** / agent, next-edit suggestions | ✅ chat (0.23) + **agent mode and inline ghost-text completions (0.26)** + **next-edit suggestions (0.28)**; Claude, OpenAI-compatible, Ollama | ✅ (GitHub Copilot built in) | ✅ (JetBrains AI, Junie, Claude Agent) | ✅ (Copilot) |
+| **AI chat** / agent, next-edit suggestions | ✅ chat (0.23) + **agent mode and inline ghost-text completions (0.26)** + **next-edit suggestions (0.28; across files 0.29)**; Claude, OpenAI-compatible, Ollama | ✅ (GitHub Copilot built in) | ✅ (JetBrains AI, Junie, Claude Agent) | ✅ (Copilot) |
 | MCP servers for the AI | ✅ **new in 0.27** (agent mode uses .mcp.json servers, stdio + HTTP; OAuth sign-in in 0.28) | ✅ | ✅ | ✅ |
 | Themes | ◐ (dark / light) | ✅ (Fluent UI, tinted themes) | ✅ (Islands) | ✅ |
 | Extensions | ✅ (own API + store) | ✅ | ✅ (plugins) | ✅ (largest marketplace) |
@@ -69,13 +69,13 @@ Legend: ✅ has it · ◐ partly · ❌ no · **new** = added to Nova in Phase 2
 
 Phase 21 added everything marked **new** above. Each has unit tests and end-to-end checks in the packaged app.
 
-Still missing after 0.28.0:
+Still missing after 0.29.0:
 
 1. **Remote development** (SSH / WSL / containers as the place the code runs) and **Live Share / Code With Me** —
    both need a server-side component (a remote agent, a relay service) that Nova does not have.
 2. ~~AI agent mode and inline completions~~ — added in 0.26.0.
-3. **Debugging inside containers** and **Publish to Azure** (folder publish was added in 0.26.0; SQL Server and
-   PostgreSQL connections in 0.27.0, without Windows authentication or LocalDB for SQL Server).
+3. **Debugging inside containers** (Publish to Azure App Service was added in 0.29.0 — zip deploy, not Container Apps or
+   Functions; SQL Server and PostgreSQL connections in 0.27.0, without Windows authentication or LocalDB for SQL Server).
 
 0.22.0 added the split editor (document groups), split terminal, spell checker and Endpoints Explorer; 0.23.0 the AI
 Chat, Containers window, Database Explorer (SQLite) and Settings Sync.
@@ -101,7 +101,7 @@ integration works through an MCP server. What it had that Nova lacked, and what 
 | .NET MAUI / Android / iOS on devices, Godot 4, Blazor WebAssembly, Aspire, debugging in containers | ❌ (need SDKs and devices) |
 | Live requests with their SQL, EF Core migrations | ◐ EF Core migrations **new in 0.25**; no live request view |
 | Reqnroll / SpecFlow | ✅ **new in 0.25** (.feature files, step matching, F12, warnings) |
-| .resx / XLIFF editors | ◐ **new in 0.25**: .resx editor with culture columns (no XLIFF) |
+| .resx / XLIFF editors | ✅ .resx editor with culture columns (0.25), **XLIFF 1.2 / 2.0 editor with AI translation (0.29)** |
 | Partial commits, signed commits | ✅ **new in 0.25** |
 | Flame graphs, heap snapshot comparison | ✅ (flame graph **new in 0.25**) |
 | VS Code themes from Open VSX, High Contrast, screen-reader support | ✅ themes + High Contrast **new in 0.25** / ◐ screen readers (Monaco's own support) |

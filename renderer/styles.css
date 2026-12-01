@@ -922,6 +922,7 @@ body.theme-hc .tab.active { outline: 1px solid var(--accent); }
 #stAiComplete.off { opacity: .45; }
 .pub-dlg .rf-row select, .pub-dlg .rf-row input { flex: 1; } .pub-dlg .rf-row { justify-content: space-between; }
 .pub-dlg .rf-opts { flex-wrap: wrap; }
+.pub-azure button { flex: 0 0 auto; }
 
 /* ---------- Phase 27: database servers, MCP servers for the agent, Node heap snapshots ---------- */
 .dbc-dlg { width: 520px; } .dbc-dlg .rf-row select, .dbc-dlg .rf-row input { flex: 1; } .dbc-dlg .rf-row { justify-content: space-between; }
@@ -947,3 +948,10 @@ body.theme-hc .tab.active { outline: 1px solid var(--accent); }
 .ne-foot { font-size: 11px; color: var(--fg-dim); margin-top: 3px; }
 .ne-hint { background: #a371f7; color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 3px; white-space: nowrap; }
 .mcpc-auth { margin-left: 8px; font-size: 11px; padding: 0 6px; }
+
+/* ---------- Phase 29: Azure publish, cross-file next edits, XLIFF editor ---------- */
+.xl-table td { vertical-align: top; } .xl-id { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px Consolas, monospace; color: var(--fg-dim); }
+.xl-src { white-space: pre-wrap; max-width: 380px; } .xl-notes { max-width: 220px; font-size: 11px; }
+.xl-table tr.xl-todo .xl-target { border-color: #d29922; } .xl-target.xl-bad { border-color: var(--err) !important; background: rgba(248, 81, 73, .1); }
+.xl-opt { font-size: 12px; display: flex; align-items: center; gap: 3px; }
+.xl-bar { display: inline-block; width: 90px; height: 6px; background: var(--bg2); border-radius: 3px; overflow: hidden; } #xlProgress { display: block; height: 100%; background: #3fb950; width: 0; }

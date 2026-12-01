@@ -338,6 +338,23 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Publish to Azure, next edits across files, XLIFF editor (Phase 29)
+
+- **Publish to Azure App Service** (Build ▸ Publish..., Target: Azure App Service): **Import publish settings...**
+  reads the file from the Azure portal (your app ▸ Download publish profile) — site, deployment address, user and
+  password. Publish runs `dotnet publish -o obj/nova-publish/<profile>`, zips the output and deploys it with Zip
+  Deploy, showing Azure's progress in the Output window, then opens the site. The profile is a Visual Studio
+  `.pubxml` (ZipDeploy); the password is kept by Nova, encrypted, never in the project. A refused password explains
+  the usual cause (SCM basic auth turned off in the portal).
+- **Next-edit suggestions across files**: after you change a function, Nova searches the folder for its other uses
+  and shows the model those lines too, so it can suggest the matching edit in another file — the hint names it
+  (`⇥ Tab: next edit in report.js:3`), Tab opens the file there, Tab again applies it. Setting `aiNextEditFiles`.
+- **XLIFF editor** (`.xlf` / `.xliff`: Angular i18n, Multilingual App Toolkit; XLIFF 1.2 and 2.0): a grid of ID,
+  source, target, state and notes, with progress and an Untranslated only filter. Placeholders (`<x/>`, `<ph/>`...)
+  stay as tags and a target must keep the source's ones. ⇥ copies the source; **✨ Translate with AI** fills the
+  untranslated targets (marked for review). Edits are made in the XML text, so Ctrl+Z works and the rest of the file
+  stays as it was; View Code shows the XML.
+
 ## Editing rows, next-edit suggestions, MCP sign-in (Phase 28)
 
 - **Edit table rows** in the Database Explorer (SQLite, PostgreSQL, SQL Server): after Select Top 200 Rows of a table

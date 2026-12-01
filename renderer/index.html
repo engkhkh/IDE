@@ -72,6 +72,10 @@
           <div class="err-bar"><b id="rxTitle"></b><button id="rxAdd">＋ Add Resource</button><input id="rxFilter" placeholder="Filter" spellcheck="false"><span id="rxMsg" class="dlg-desc"></span><span class="tb-spacer"></span><button id="rxCode" title="Edit the XML">View Code</button></div>
           <div class="rx-scroll"><table class="var-table rx-table"><thead id="rxHead"></thead><tbody id="rxBody"></tbody></table></div>
         </section>
+        <section id="xliffView" class="resx-view xl-view hidden">
+          <div class="err-bar"><b id="xlTitle"></b><input id="xlFilter" placeholder="Filter" spellcheck="false"><label class="xl-opt"><input type="checkbox" id="xlUntranslated"> Untranslated only</label><button id="xlAi" title="Fill the untranslated targets with the AI (marked for review)">✨ Translate with AI</button><span id="xlMsg" class="dlg-desc"></span><span class="xl-bar"><span id="xlProgress"></span></span><span class="tb-spacer"></span><button id="xlCode" title="Edit the XML">View Code</button></div>
+          <div class="rx-scroll"><table class="var-table rx-table xl-table"><thead><tr><th>ID</th><th>Source</th><th>Target</th><th>State</th><th>Notes</th><th></th></tr></thead><tbody id="xlBody"></tbody></table></div>
+        </section>
         <section id="svPane" class="sv-pane hidden">
           <div class="sv-head"><div id="sv-tabs" class="tabs"></div><span class="tb-spacer"></span><button id="svClose" title="Close the document group">✕</button></div>
           <div id="sv-editor"></div>
@@ -407,6 +411,7 @@
     <span id="stVim" class="hidden st-vim"></span>
     <span id="stAiComplete" class="clickable off" title="AI inline completions">✨ AI</span>
     <span id="rxBackToGrid" class="clickable hidden" title="Back to the resource grid">▦ Resource Designer</span>
+    <span id="xlBackToGrid" class="clickable hidden" title="Back to the translation grid">▦ XLIFF Editor</span>
     <span id="stTrust" class="clickable hidden" title="This folder isn't trusted: its code doesn't run. Click to trust it.">🛡 Restricted Mode</span>
     <span id="stMcp" class="clickable hidden">🤖 MCP</span>
     <span id="stPos"></span>
@@ -455,12 +460,19 @@
       <div class="settings-head"><b id="pubTitle">Publish</b></div>
       <label class="rf-row">Profile <select id="pubProfile"></select></label>
       <label class="rf-row">Name <input id="pubName" spellcheck="false"></label>
-      <label class="rf-row">Folder <input id="pubFolder" spellcheck="false" placeholder="bin\Release\net8.0\publish\"></label>
+      <label class="rf-row">Target <select id="pubTarget"><option value="folder">Folder</option><option value="azure">Azure App Service (zip deploy)</option></select></label>
+      <label class="rf-row pub-folder">Folder <input id="pubFolder" spellcheck="false" placeholder="bin\Release\net8.0\publish\"></label>
+      <div class="rf-row pub-azure hidden"><button id="pubImport">Import publish settings...</button><span class="dlg-desc">Azure portal › your app › Download publish profile</span></div>
+      <label class="rf-row pub-azure hidden">Site URL <input id="pubSite" spellcheck="false" placeholder="https://myapp.azurewebsites.net"></label>
+      <label class="rf-row pub-azure hidden">Deployment URL <input id="pubScm" spellcheck="false" placeholder="https://myapp.scm.azurewebsites.net"></label>
+      <label class="rf-row pub-azure hidden">User name <input id="pubUser" spellcheck="false" autocomplete="off"></label>
+      <label class="rf-row pub-azure hidden">Password <input id="pubPass" type="password" autocomplete="off"></label>
+      <div class="rf-opts pub-azure hidden"><label><input type="checkbox" id="pubLaunch"> Open the site after publishing</label></div>
       <label class="rf-row">Configuration <select id="pubConfig"><option>Release</option><option>Debug</option></select></label>
       <label class="rf-row">Target framework <select id="pubFramework"></select></label>
       <label class="rf-row">Target runtime <select id="pubRuntime"></select></label>
       <label class="rf-row">Deployment mode <select id="pubMode"><option value="fdd">Framework-dependent</option><option value="self">Self-contained</option></select></label>
-      <div class="rf-opts"><label><input type="checkbox" id="pubSingle"> Produce single file</label><label><input type="checkbox" id="pubR2R"> Enable ReadyToRun</label><label><input type="checkbox" id="pubTrim"> Trim unused code</label><label><input type="checkbox" id="pubClean"> Delete existing files</label></div>
+      <div class="rf-opts"><label class="pub-folder"><input type="checkbox" id="pubSingle"> Produce single file</label><label><input type="checkbox" id="pubR2R"> Enable ReadyToRun</label><label><input type="checkbox" id="pubTrim"> Trim unused code</label><label><input type="checkbox" id="pubClean"> Delete existing files</label></div>
       <div id="pubHint" class="dlg-desc"></div>
       <div class="modal-actions"><button id="pubOpenFolder" title="Open the last publish folder">📂</button><span class="tb-spacer"></span><button id="pubSave">Save Profile</button><button id="pubGo" class="primary">Publish</button><button id="pubCancel">Cancel</button></div>
     </div>
@@ -627,6 +639,7 @@
   <script src="gitlines.js"></script>
   <script src="themes.js"></script>
   <script src="resx.js"></script>
+  <script src="xliff.js"></script>
   <script src="gherkin.js"></script>
   <script src="decompile.js"></script>
   <script src="efcore.js"></script>

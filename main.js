@@ -104,7 +104,7 @@ const procs = new Map(); // id -> { child, owner }
 let nextProcId = 1;
 
 const SKIP_DIRS = new Set(['node_modules', '.git', 'bin', 'obj', 'build', 'dist', '.dart_tool', '.vs', '.idea', '__pycache__']);
-const TEXT_EXT = /\.(http|rest|editorconfig|cs|csproj|sln|xaml|razor|cshtml|js|mjs|cjs|jsx|ts|tsx|json|html?|css|scss|less|md|txt|xml|config|py|java|kt|dart|c|h|cpp|hpp|go|rs|php|rb|sql|sh|ps1|bat|ya?ml|swift|vb|fs|gradle|props|targets|ini|env)$/i;
+const TEXT_EXT = /\.(http|rest|editorconfig|cs|csproj|sln|xaml|razor|cshtml|js|mjs|cjs|jsx|ts|tsx|json|html?|css|scss|less|md|txt|xml|config|py|java|kt|dart|c|h|cpp|hpp|go|rs|php|rb|sql|sh|ps1|bat|ya?ml|swift|vb|fs|gradle|props|targets|ini|env|xlf|xliff|resx)$/i;
 
 // to the window whose request is running; with no request (startup, timers of main) to every window
 function send(channel, payload) {
@@ -623,7 +623,7 @@ const services = [
   require('./main/httpclient'), require('./main/spellcheck'), require('./main/endpoints'),
   require('./main/ai'), require('./main/containers'), require('./main/database'), require('./main/settingssync'),
   require('./main/localhistory'), require('./main/trust'), require('./main/mcp'), require('./main/projectfiles'),
-  require('./main/themes'), require('./main/dotnettools'), require('./main/nodeheap'), require('./main/mcpclient')
+  require('./main/themes'), require('./main/dotnettools'), require('./main/nodeheap'), require('./main/mcpclient'), require('./main/azuredeploy')
 ];
 for (const s of services) s.register({ ipcMain: ipc, send, broadcast, ownerId, app, SKIP_DIRS, procPid: (id) => { const p = procs.get(id); return p ? p.child.pid : null; } });
 

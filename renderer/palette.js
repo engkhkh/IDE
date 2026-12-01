@@ -117,6 +117,8 @@ const COMMAND_LIST = [
   ['reqnrollRescan', 'Reqnroll: Find Step Definitions Again', ''],
   ['aiAgent', 'AI: Agent (do a task in the code)', ''],
   ['toggleAiCompletions', 'AI: Inline Completions On / Off', ''],
+  ['xliffTranslateAi', 'XLIFF: Translate Untranslated with AI', ''],
+  ['xliffViewDesigner', 'XLIFF: Show the Translation Grid', ''],
   ['toggleAiNextEdit', 'AI: Next-Edit Suggestions On / Off', ''],
   ['aiNextEditNow', 'AI: Suggest the Next Edit Now', ''],
   ['aiMcpServers', 'AI: MCP Servers (tools for agent mode)', ''],

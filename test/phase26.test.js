@@ -48,11 +48,11 @@ test('Inline completion text: fences off, no repeat of the rest of the line', ()
 test('Publish profiles: .pubxml written as Visual Studio does, read back', () => {
   const ctx = {};
   vm.createContext(ctx);
-  vm.runInContext(`${fnSrc('publish.js', 'pubParse')}; ${fnSrc('publish.js', 'pubXml')}; this.f = { pubParse, pubXml };`, ctx);
+  vm.runInContext(`${fnSrc('publish.js', 'pubParse')}; const pubEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); ${fnSrc('publish.js', 'pubXml')}; this.f = { pubParse, pubXml };`, ctx);
   const p = { configuration: 'Release', framework: 'net8.0', publishDir: 'bin\\Release\\net8.0\\publish\\linux\\', runtime: 'linux-x64', selfContained: true, singleFile: true, readyToRun: false, trimmed: true, deleteExisting: true };
   const xml = ctx.f.pubXml(p);
   for (const l of ['<PublishProtocol>FileSystem</PublishProtocol>', '<_TargetId>Folder</_TargetId>', '<RuntimeIdentifier>linux-x64</RuntimeIdentifier>', '<SelfContained>true</SelfContained>', '<PublishSingleFile>true</PublishSingleFile>', '<PublishTrimmed>true</PublishTrimmed>', '<DeleteExistingFiles>true</DeleteExistingFiles>']) assert.ok(xml.includes(l), l);
-  assert.deepStrictEqual(J(ctx.f.pubParse(xml)), p);
+  assert.deepStrictEqual(J(ctx.f.pubParse(xml)), { target: 'folder', scmUrl: '', siteUrl: '', user: '', launch: true, ...p }); // since 0.29: target fields (Azure App Service)
   const portable = ctx.f.pubXml({ ...p, runtime: '', selfContained: true, singleFile: true, trimmed: true });
   assert.ok(!/RuntimeIdentifier|PublishTrimmed/.test(portable) && /<SelfContained>false<\/SelfContained>/.test(portable) && /<PublishSingleFile>false/.test(portable), 'portable publish ignores runtime-only options');
 });

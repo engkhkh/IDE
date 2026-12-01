@@ -177,14 +177,20 @@ class DotnetTrace {
 
 // ---------------- heap snapshot ----------------
 // The address a running .NET process listens on (every .NET process does, unless diagnostics are disabled)
-async function listenAddress(pid) {
-  if (process.platform === 'win32') return `\\\\.\\pipe\\dotnet-diagnostic-${pid}`;
+// Every socket named for the pid, newest first: a crashed / killed .NET process leaves its socket behind, and when
+// the OS reuses its pid the stale one must not hide the live one (a 0.29 regression run hit exactly that)
+async function listenAddresses(pid) {
+  if (process.platform === 'win32') return [`\\\\.\\pipe\\dotnet-diagnostic-${pid}`];
   const dir = process.env.TMPDIR || os.tmpdir();
   let names = [];
   try { names = await fs.promises.readdir(dir); } catch { /* */ }
-  const hit = names.filter((n) => n.startsWith(`dotnet-diagnostic-${pid}-`) && n.endsWith('-socket')).sort().pop();
-  return hit ? path.join(dir, hit) : null;
+  const hits = [];
+  for (const n of names.filter((x) => x.startsWith(`dotnet-diagnostic-${pid}-`) && x.endsWith('-socket'))) {
+    try { hits.push({ p: path.join(dir, n), t: (await fs.promises.stat(path.join(dir, n))).mtimeMs }); } catch { /* gone */ }
+  }
+  return hits.sort((a, b) => b.t - a.t).map((x) => x.p);
 }
+async function listenAddress(pid) { return (await listenAddresses(pid))[0] || null; }
 function connectTo(address, ms = 3000) {
   return new Promise((resolve, reject) => {
     const sock = net.connect(address);
@@ -196,9 +202,9 @@ function connectTo(address, ms = 3000) {
 // Which of these processes is a .NET runtime we can talk to (the newest one)
 async function findDotnet(pids) {
   for (const pid of [...pids].sort((a, b) => b - a)) {
-    const addr = await listenAddress(pid);
-    if (!addr) continue;
-    try { const c = await connectTo(addr, 1500); c.sock.destroy(); return { pid, address: addr }; } catch { /* not .NET */ }
+    for (const addr of await listenAddresses(pid)) {
+      try { const c = await connectTo(addr, 1500); c.sock.destroy(); return { pid, address: addr }; } catch { /* stale, or not .NET */ }
+    }
   }
   return null;
 }
@@ -634,4 +640,4 @@ function allocTable(trace) {
   })).sort((a, b) => b.bytes - a.bytes);
 }
 
-module.exports = { heapSnapshot, findDotnet, listenAddress, connectTo, HEAP_SNAPSHOT_PROVIDERS, sourceResolver, DotnetTrace, parseNettrace, providersFor, collectTracing2, ipcMessage, ipcString, symbolizer, methodLabel, cpuStacks, allocTable, isFramework };
+module.exports = { heapSnapshot, findDotnet, listenAddress, listenAddresses, connectTo, HEAP_SNAPSHOT_PROVIDERS, sourceResolver, DotnetTrace, parseNettrace, providersFor, collectTracing2, ipcMessage, ipcString, symbolizer, methodLabel, cpuStacks, allocTable, isFramework };
