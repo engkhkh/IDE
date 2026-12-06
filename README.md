@@ -338,6 +338,23 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Several Compose services under the debugger, container diagnostics (Phase 32)
+
+- **Docker Compose Launch Settings** (startup box ▸ *Docker Compose Launch Settings...*, or the palette): Visual
+  Studio's dialog for compose launch profiles. Each service gets *Start debugging*, *Start without debugging* or
+  *Do not start* (non-.NET services: start or not), plus the service whose URL opens in the browser. Profiles are
+  saved to `Properties/launchSettings.json` (`"commandName": "DockerCompose"`), so Visual Studio reads them too.
+- **Every service marked Start debugging gets its own debugger** (one `netcoredbg` per container, through
+  `docker exec`). They run side by side like multiple startup projects: breakpoints stop in whichever service the
+  request reaches, the Immediate window and Locals follow the service that stopped, and output is prefixed
+  `[service]`. When one service's program ends, the others keep debugging; Shift+F5 stops them all and runs
+  `docker compose down`. Services set to *Do not start* are left out of `docker compose up` (their `depends_on`
+  still come).
+- **Diagnostic Tools for programs in containers.** The CPU and memory charts come from `docker stats` for the
+  debugged container, or for every container of the Compose app. A **Containers** table on the summary shows each
+  container's CPU, memory and process count. The host can't see into containers on Windows or macOS, so process
+  sampling isn't used here.
+
 ## Docker Compose (Phase 31)
 
 - When the solution folder has a `docker-compose.yml` (Visual Studio's *Container Orchestrator Support* makes one),
@@ -365,7 +382,7 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
 - **Ctrl+F5** runs the program in the container without the debugger; Stop removes the container
   (`containerKeepRunning` keeps it). `<DockerfileFile>`, `<DockerfileContext>` and `<DockerfileTag>` in the project
   are honoured. Needs Docker Desktop with Linux containers; on Windows / macOS Nova downloads the Linux build of
-  netcoredbg once. Docker Compose (several containers) isn't supported yet.
+  netcoredbg once. For several containers, see Docker Compose below.
 
 ## Publish to Azure, next edits across files, XLIFF editor (Phase 29)
 

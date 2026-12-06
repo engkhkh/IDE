@@ -14,13 +14,13 @@ function dgFmtTime(ms) {
 const dgNow = () => (DG.s ? (DG.s.ended || Date.now()) - DG.s.start : 0);
 
 // ---------------- sessions ----------------
-async function dgStart({ kind, name, dapId = null, pid = null, procId = null, extra = {} }) {
+async function dgStart({ kind, name, dapId = null, pid = null, procId = null, containers = null, extra = {} }) {
   if (DG.s && !DG.s.ended) await dgStop();
   const s = { kind, name, start: Date.now(), samples: [], events: [], breaks: [], snapshots: [], ended: null, id: null, cpus: 1, exitCode: null, error: null, ...extra };
   DG.s = s;
   DG.hoverT = null; DG.selected = null;
   DG.tab = 'summary';
-  const r = await api.diag.start(pid ? { pid } : procId != null ? { procId } : { dapId });
+  const r = await api.diag.start(containers && containers.length ? { containers, docker: state.settings.dockerPath || 'docker' } : pid ? { pid } : procId != null ? { procId } : { dapId });
   if (DG.s !== s) return;
   if (r.error) { s.error = r.error; s.ended = Date.now(); }
   else { s.id = r.id; s.cpus = r.cpus || 1; }
@@ -54,6 +54,7 @@ api.on('diag:sample', (m) => {
   if (m.error) return;
   s.samples.push(m);
   if (m.names && m.names.length) s.names = m.names;
+  if (m.containers) s.containerRows = m.containers;
   dgRenderCharts();
   if (DG.tab !== 'events') dgRenderBody();
 });
@@ -61,7 +62,10 @@ api.on('diag:sample', (m) => {
 // ---------------- debugger hooks ----------------
 bus.on('debugStarted', ({ session, name, pid, type }) => {
   if (state.settings.diagShowOnDebug !== false) showSide('diag');
-  dgStart({ kind: 'debug', name, dapId: session.id, pid: pid || null, extra: { dotnet: type === 'coreclr' && !DBG.container, node: type === 'pwa-node', container: !!DBG.container } });
+  // a program in a container: `docker stats` for its container — for Docker Compose, every container of the app
+  const ct = DBG.container;
+  const containers = ct ? (ct.compose && typeof CMP !== 'undefined' && CMP.up && CMP.up.containers ? CMP.up.containers.map((c) => c.name) : [ct.container || ct.name].filter(Boolean)) : null;
+  dgStart({ kind: 'debug', name, dapId: session.id, pid: pid || null, containers, extra: { dotnet: type === 'coreclr' && !ct, node: type === 'pwa-node', container: !!ct } });
 });
 bus.on('debugEvent', (ev) => {
   const s = DG.s;
@@ -275,7 +279,11 @@ function dgRenderBody() {
     body.append(
       h('div', { class: 'dg-sec' }, h('div', { class: 'dg-sec-title' }, s.kind === 'profile' ? `Performance report: ${s.name}` : `Debugging: ${s.name}`),
         h('div', {}, `Duration ${dgFmtTime(st.duration)}${s.ended ? '' : ' (recording)'}${s.exitCode != null ? ` · exit code ${s.exitCode}` : ''}`),
-        s.names && s.names.length ? h('div', { class: 'dlg-desc' }, `Processes: ${s.names.join(', ')}`) : null),
+        s.names && s.names.length && !s.containerRows ? h('div', { class: 'dlg-desc' }, `Processes: ${s.names.join(', ')}`) : null),
+      s.containerRows && s.containerRows.length ? h('div', { class: 'dg-sec' }, h('div', { class: 'dg-sec-title' }, `Containers (${s.containerRows.length})`),
+        h('table', { class: 'dg-table', id: 'dgContainers' }, h('tr', {}, h('th', {}, 'Container'), h('th', {}, 'CPU'), h('th', {}, 'Memory'), h('th', {}, 'Processes')),
+          ...s.containerRows.map((c) => h('tr', {}, h('td', {}, c.name), h('td', {}, `${c.cpu.toFixed(1)}%`), h('td', {}, dgFmtMB(c.mem)), h('td', {}, String(c.pids))))),
+        h('div', { class: 'dlg-desc' }, 'From docker stats (the containers\' own CPU and memory)')) : null,
       h('div', { class: 'dg-sec' }, h('div', { class: 'dg-sec-title' }, 'Events'),
         h('div', {}, link(`Show Events (${s.events.length})`, 'events')),
         h('div', { class: 'dlg-desc' }, `${st.breaks} break${st.breaks === 1 ? '' : 's'} · ${st.exceptions} exception${st.exceptions === 1 ? '' : 's'} · ${st.outputs} output line${st.outputs === 1 ? '' : 's'}`)),

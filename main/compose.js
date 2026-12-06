@@ -51,6 +51,49 @@ async function composeProfiles(dir) {
     return Object.entries(j.profiles || {}).filter(([, p]) => p.commandName === 'DockerCompose').map(([name, p]) => ({ name, ...p }));
   } catch { return []; }
 }
+// "Docker Compose Launch Settings": save one DockerCompose profile, keeping the file's other profiles
+// (oldName: the profile's name before a rename). The file is rewritten as plain JSON.
+const ACTIONS = ['StartDebugging', 'StartWithoutDebugging', 'DoNotStart'];
+function profileJson(p) {
+  const out = { commandName: 'DockerCompose', commandVersion: '1.0' };
+  if (p.serviceName) out.serviceName = p.serviceName;
+  if (p.launchBrowser) { out.launchBrowser = true; if (p.launchUrl) out.launchUrl = p.launchUrl; }
+  const sa = {};
+  for (const [k, v] of Object.entries(p.serviceActions || {})) if (ACTIONS.includes(v)) sa[k] = v;
+  out.serviceActions = sa;
+  return out;
+}
+async function saveProfile(dir, profile, oldName = null) {
+  if (!profile || !String(profile.name || '').trim()) return { error: 'The profile needs a name' };
+  const file = path.join(dir, 'Properties', 'launchSettings.json');
+  let j = {};
+  try { j = JSON.parse((await fsp.readFile(file, 'utf8')).replace(/("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, q) => q || '').replace(/,(\s*[}\]])/g, '$1')); } catch (e) { if (e.code !== 'ENOENT') return { error: `launchSettings.json: ${e.message}` }; }
+  const profiles = {};
+  const name = String(profile.name).trim();
+  let placed = false;
+  for (const [k, v] of Object.entries(j.profiles || {})) {
+    if (k === oldName || k === name) { if (!placed) { profiles[name] = { ...(k === (oldName || name) ? v : {}), ...profileJson(profile) }; placed = true; } continue; }
+    profiles[k] = v;
+  }
+  if (!placed) profiles[name] = profileJson(profile);
+  // keep keys we don't edit (e.g. dockerComposeProfiles), but drop launchUrl when the browser is off
+  if (!profile.launchBrowser) { delete profiles[name].launchUrl; delete profiles[name].launchBrowser; }
+  if (!profile.serviceName) delete profiles[name].serviceName;
+  j.profiles = profiles;
+  await fsp.mkdir(path.dirname(file), { recursive: true });
+  await fsp.writeFile(file, `${JSON.stringify(j, null, 2)}\n`);
+  return { ok: true, file };
+}
+async function deleteProfile(dir, name) {
+  const file = path.join(dir, 'Properties', 'launchSettings.json');
+  let j;
+  try { j = JSON.parse((await fsp.readFile(file, 'utf8')).replace(/("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, q) => q || '').replace(/,(\s*[}\]])/g, '$1')); } catch (e) { return { error: e.message }; }
+  if (!j.profiles || !j.profiles[name]) return { ok: false };
+  delete j.profiles[name];
+  await fsp.writeFile(file, `${JSON.stringify(j, null, 2)}\n`);
+  return { ok: true };
+}
+
 // the merged configuration, with the .NET project behind each service
 async function config(file, dockerPath = 'docker') {
   const files = await filesFor(file);
@@ -94,7 +137,8 @@ function parsePs(text) {
   return list.map((c) => ({ service: c.Service, id: (c.ID || '').slice(0, 12), name: c.Name, state: c.State, ports: (c.Publishers || []).filter((p) => p.PublishedPort).map((p) => ({ container: p.TargetPort, host: p.PublishedPort })).filter((p, i, a) => a.findIndex((x) => x.container === p.container) === i) }));
 }
 
-async function up({ file, services, localDebugger, debuggersDir, dockerPath = 'docker', onLog = () => {} }) {
+// only: the services to start (their depends_on come too); null = all of them (a profile's DoNotStart leaves some out)
+async function up({ file, services, only = null, localDebugger, debuggersDir, dockerPath = 'docker', onLog = () => {} }) {
   const cfg = await config(file, dockerPath);
   if (cfg.error) return cfg;
   const info = await run(dockerPath, ['info', '--format', '{{.OSType}} {{.Architecture}}'], { timeoutMs: 30000 });
@@ -108,7 +152,7 @@ async function up({ file, services, localDebugger, debuggersDir, dockerPath = 'd
   await fsp.writeFile(gen, JSON.stringify(override(services, dbgDir), null, 2));
   const files = [...cfg.files, gen];
   const project = cfg.name;
-  const args = ['compose', '-p', project, ...fArgs(files), 'up', '-d', '--build', '--remove-orphans'];
+  const args = ['compose', '-p', project, ...fArgs(files), 'up', '-d', '--build', '--remove-orphans', ...(only && only.length ? only : [])];
   onLog(`> ${dockerPath} ${args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ')}\n`);
   const r = await run(dockerPath, args, { cwd: cfg.dir, onData: onLog });
   if (r.code !== 0) { await run(dockerPath, ['compose', '-p', project, ...fArgs(files), 'down', '--remove-orphans'], { cwd: cfg.dir }); return { error: `docker compose up failed (exit code ${r.code})` }; }
@@ -118,7 +162,7 @@ async function up({ file, services, localDebugger, debuggersDir, dockerPath = 'd
   const rec = { dockerPath, files, cwd: cfg.dir, procs: new Set() };
   running.set(project, rec);
   // the services' own output (the .NET ones only idle; their programs are started below / by the debugger)
-  const nonDotnet = cfg.services.filter((s) => !services.some((x) => x.name === s.name)).map((s) => s.name);
+  const nonDotnet = cfg.services.filter((s) => !services.some((x) => x.name === s.name) && containers.some((c) => c.service === s.name)).map((s) => s.name);
   if (nonDotnet.length) {
     const lp = spawn(dockerPath, ['compose', '-p', project, ...fArgs(files), 'logs', '-f', '--no-color', ...nonDotnet], { cwd: cfg.dir, windowsHide: true });
     lp.stdout.on('data', (d) => onLog(String(d)));
@@ -151,13 +195,15 @@ async function down(project, onLog = () => {}) {
 }
 
 module.exports = {
-  find, filesFor, config, override, parsePs, projectName, composeProfiles, up, exec, down, _running: running,
+  find, filesFor, config, override, saveProfile, deleteProfile, profileJson, parsePs, projectName, composeProfiles, up, exec, down, _running: running,
   register({ ipcMain, send, app }) {
     const log = (text) => send('ctdbg:log', { text });
     ipcMain.handle('compose:find', (_e, dirs) => (async () => { for (const d of dirs || []) { const f = d && await find(d); if (f) return f; } return null; })());
     ipcMain.handle('compose:config', (_e, file, dockerPath) => config(file, dockerPath).catch((e) => ({ error: e.message })));
     ipcMain.handle('compose:up', (_e, o) => up({ ...o, debuggersDir: path.join(app.getPath('userData'), 'debuggers'), onLog: log }).catch((e) => ({ error: e.message })));
     ipcMain.handle('compose:exec', (_e, project, container, args, prefix) => exec(project, container, args, log, prefix || ''));
+    ipcMain.handle('compose:saveProfile', (_e, dir, profile, oldName) => saveProfile(dir, profile, oldName).catch((e) => ({ error: e.message })));
+    ipcMain.handle('compose:deleteProfile', (_e, dir, name) => deleteProfile(dir, name).catch((e) => ({ error: e.message })));
     ipcMain.handle('compose:down', (_e, project) => down(project, log));
     app.on('will-quit', () => { for (const [project, rec] of running) { for (const p of rec.procs) { try { p.kill(); } catch {} } try { spawn(rec.dockerPath, ['compose', '-p', project, ...fArgs(rec.files), 'down', '--remove-orphans'], { cwd: rec.cwd, detached: true, stdio: 'ignore' }).unref(); } catch {} } });
   }

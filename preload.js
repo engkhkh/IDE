@@ -118,7 +118,7 @@ contextBridge.exposeInMainWorld('ide', {
   docker: { list: invoke('docker:list'), action: invoke('docker:action'), logs: invoke('docker:logs'), inspect: invoke('docker:inspect'), path: invoke('docker:path') },
   db: { schema: invoke('db:schema'), query: invoke('db:query'), create: invoke('db:create'), connect: invoke('db:connect'), apply: invoke('db:apply'), forget: invoke('db:forget'), parse: invoke('db:parse') },
   nodeheap: { env: invoke('nodeheap:env') },
-  compose: { find: invoke('compose:find'), config: invoke('compose:config'), up: invoke('compose:up'), exec: invoke('compose:exec'), down: invoke('compose:down') },
+  compose: { find: invoke('compose:find'), config: invoke('compose:config'), up: invoke('compose:up'), exec: invoke('compose:exec'), down: invoke('compose:down'), saveProfile: invoke('compose:saveProfile'), deleteProfile: invoke('compose:deleteProfile') },
   ctdbg: { prepare: invoke('ctdbg:prepare'), stop: invoke('ctdbg:stop'), browserUrl: invoke('ctdbg:browserUrl') },
   azure: { parseSettings: invoke('azure:parseSettings'), setPassword: invoke('azure:setPassword'), hasPassword: invoke('azure:hasPassword'), deploy: invoke('azure:deploy') },
   mcpc: { list: invoke('mcpc:list'), call: invoke('mcpc:call'), stop: invoke('mcpc:stop'), signIn: invoke('mcpc:signIn'), signOut: invoke('mcpc:signOut') },

@@ -118,6 +118,7 @@ const COMMAND_LIST = [
   ['aiAgent', 'AI: Agent (do a task in the code)', ''],
   ['toggleAiCompletions', 'AI: Inline Completions On / Off', ''],
   ['composeDown', 'Docker Compose: Stop (docker compose down)', ''],
+  ['composeSettings', 'Docker Compose: Launch Settings...', ''],
   ['containerStopDev', 'Containers: Stop the Development Container', ''],
   ['xliffTranslateAi', 'XLIFF: Translate Untranslated with AI', ''],
   ['xliffViewDesigner', 'XLIFF: Show the Translation Grid', ''],

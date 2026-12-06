@@ -575,6 +575,22 @@
     </div>
   </div>
 
+  <div id="cmpDlg" class="modal hidden">
+    <div class="modal-box ms-dlg">
+      <div class="settings-head"><b>Docker Compose Launch Settings</b><span class="tb-spacer"></span><button id="cmpClose">✕</button></div>
+      <div class="ms-row">
+        <label>Profile <select id="cmpProfiles"></select></label>
+        <button id="cmpNew">New</button><button id="cmpDelete">Delete</button>
+      </div>
+      <div class="ms-row"><label>Name <input id="cmpName" spellcheck="false"></label></div>
+      <table id="cmpTable" class="dg-table ms-table"></table>
+      <div class="ms-row"><label><input type="checkbox" id="cmpBrowser"> Launch a browser</label> <label>Service <select id="cmpService"></select></label></div>
+      <div class="ms-row"><label>URL <input id="cmpUrl" spellcheck="false" style="width:340px"></label></div>
+      <div id="cmpSummary" class="dlg-desc"></div>
+      <div class="modal-actions"><span class="tb-spacer"></span><button id="cmpSave" class="primary">Save</button><button id="cmpCancel">Cancel</button></div>
+    </div>
+  </div>
+
   <div id="pfDlg" class="modal hidden">
     <div class="modal-box pf-dlg">
       <div class="settings-head"><b>Performance Profiler</b><span class="tb-spacer"></span><button id="pfDlgClose">✕</button></div>

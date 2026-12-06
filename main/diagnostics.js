@@ -118,6 +118,44 @@ function tableFor(wanted) {
   return psTable();
 }
 
+// ---------------- containers: `docker stats` (the host can't see into a container's processes on Windows/macOS) ----------------
+// "12.5MiB / 7.6GiB" -> bytes of the first number; docker uses binary units (KiB/MiB/GiB) and sometimes kB/MB/GB/B
+function parseDockerSize(t) {
+  const m = /^\s*([\d.]+)\s*([kKMGT]?i?B)?/.exec(String(t || ''));
+  if (!m) return 0;
+  const u = (m[2] || 'B').toUpperCase();
+  const mul = { B: 1, KB: 1e3, MB: 1e6, GB: 1e9, TB: 1e12, KIB: 1024, MIB: 1024 ** 2, GIB: 1024 ** 3, TIB: 1024 ** 4 }[u] || 1;
+  return Math.round(+m[1] * mul);
+}
+// `docker stats --no-stream --format "{{json .}}"` lines -> [{ name, id, cpu (% of one CPU), mem (bytes), pids }]
+function parseDockerStats(text) {
+  const out = [];
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const l = line.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').trim();
+    if (!l.startsWith('{')) continue;
+    try {
+      const j = JSON.parse(l);
+      out.push({ name: j.Name || j.Container || j.ID, id: j.ID || j.Container, cpu: parseFloat(String(j.CPUPerc || '0').replace('%', '')) || 0, mem: parseDockerSize(String(j.MemUsage || '').split('/')[0]), pids: +j.PIDs || 0 });
+    } catch {}
+  }
+  return out;
+}
+function dockerStats(docker, containers) {
+  return new Promise((resolve) => execFile(docker || 'docker', ['stats', '--no-stream', '--format', '{{json .}}', ...containers], { windowsHide: true, timeout: 15000, maxBuffer: 4 * 1024 * 1024 }, (e, out) => resolve(parseDockerStats(String(out || '')))));
+}
+async function tickContainers(s) {
+  const rows = await dockerStats(s.docker, s.containers);
+  if (s.stopped) return;
+  const now = Date.now();
+  let mem = 0, cpu = 0, procs = 0;
+  for (const r of rows) { mem += r.mem; cpu += r.cpu; procs += r.pids; }
+  if (rows.length) s.seen = true;
+  // docker reports % of one CPU (a busy 4-core container: 400%); Diagnostic Tools shows % of all processors
+  const sample = { id: s.id, t: now - s.start, cpu: Math.round(Math.min(100, cpu / NCPU) * 10) / 10, mem, procs, names: rows.map((r) => r.name).slice(0, 6), containers: rows.map((r) => ({ name: r.name, cpu: Math.round(Math.min(100, r.cpu / NCPU) * 10) / 10, mem: r.mem, pids: r.pids })) };
+  s.samples.push(sample);
+  send('diag:sample', sample);
+}
+
 // a pid and everything started from it
 function subtree(table, root, { includeRoot = true } = {}) {
   const out = new Set();
@@ -154,6 +192,7 @@ async function tick(s) {
   if (s.busy || s.stopped) return;
   s.busy = true;
   try {
+    if (s.containers) { await tickContainers(s); return; }
     let wanted = null;
     const table = await tableFor((t) => (wanted = pidsFor(s, t)));
     if (s.stopped) return;
@@ -184,7 +223,8 @@ async function tick(s) {
 function start(opts, owner) {
   const id = nextId++;
   const s = { id, owner, start: Date.now(), lastAt: 0, lastCpu: new Map(), samples: [], interval: opts.interval || (process.platform === 'win32' ? 1000 : 500) };
-  if (opts.pid) s.pid = +opts.pid;
+  if (opts.containers && opts.containers.length) { s.containers = opts.containers.map(String); s.docker = opts.docker || 'docker'; s.interval = Math.max(s.interval, 1000); }
+  else if (opts.pid) s.pid = +opts.pid;
   else if (opts.procId != null) { s.pid = procPid(opts.procId); if (!s.pid) return { error: 'The program is not running.' }; }
   else if (opts.dapId != null) {
     const pid = dap && dap.adapterPid(opts.dapId);
@@ -206,13 +246,13 @@ function stop(id) {
   return true;
 }
 // the debugger told us the program's process id: watch exactly that process (and its children)
-function setPid(id, pid) { const s = sessions.get(id); if (s && pid) { s.pid = +pid; s.under = null; s.lastCpu = new Map(); } return !!s; }
+function setPid(id, pid) { const s = sessions.get(id); if (s && s.containers) return true; if (s && pid) { s.pid = +pid; s.under = null; s.lastCpu = new Map(); } return !!s; }
 
 // the processes the session watches right now (for heap snapshots)
 function pidsOf(id) { const s = sessions.get(id); return s ? (s.lastPids || (s.pid ? [s.pid] : [])) : []; }
 
 module.exports = {
-  pidsOf,
+  pidsOf, parseDockerSize, parseDockerStats, dockerStats,
   parseProcStat, parsePs, parsePsTime, parseWinRows, subtree, linuxTable, psTable, WinSampler, PS_SCRIPT, start, stop, setPid,
   _setSend(fn) { send = fn; },
   register({ ipcMain, send: s, ownerId: o, procPid: pp }) {
