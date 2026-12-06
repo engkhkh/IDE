@@ -84,6 +84,8 @@ function substitute(v, file) {
 const TYPE_ALIASES = { node: 'pwa-node', 'pwa-node': 'pwa-node', coreclr: 'coreclr', python: 'python', debugpy: 'python' };
 
 async function resolveLaunchConfig({ stopAtEntry }) {
+  // a launch prepared by another feature (Docker Compose): { name, config, preLaunch }
+  if (DBG.nextLaunch) { const n = DBG.nextLaunch; DBG.nextLaunch = null; return n; }
   const file = state.active && state.active.path;
   const p = state.project || {};
 

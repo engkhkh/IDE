@@ -623,7 +623,7 @@ const services = [
   require('./main/httpclient'), require('./main/spellcheck'), require('./main/endpoints'),
   require('./main/ai'), require('./main/containers'), require('./main/database'), require('./main/settingssync'),
   require('./main/localhistory'), require('./main/trust'), require('./main/mcp'), require('./main/projectfiles'),
-  require('./main/themes'), require('./main/dotnettools'), require('./main/nodeheap'), require('./main/mcpclient'), require('./main/azuredeploy'), require('./main/containerdebug')
+  require('./main/themes'), require('./main/dotnettools'), require('./main/nodeheap'), require('./main/mcpclient'), require('./main/azuredeploy'), require('./main/containerdebug'), require('./main/compose')
 ];
 for (const s of services) s.register({ ipcMain: ipc, send, broadcast, ownerId, app, SKIP_DIRS, procPid: (id) => { const p = procs.get(id); return p ? p.child.pid : null; } });
 

@@ -338,6 +338,20 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Docker Compose (Phase 31)
+
+- When the solution folder has a `docker-compose.yml` (Visual Studio's *Container Orchestrator Support* makes one),
+  the startup box offers **🐳 Docker Compose**. **F5** builds every .NET service's project here, generates
+  `obj/Docker/docker-compose.nova.json` (those services on their Dockerfile's `base` stage, idling, with the build
+  output and the Linux debugger mounted — the other services stay as written) and runs
+  `docker compose up -d --build` with `docker-compose.override.yml` and your `.env` / variables. The startup
+  project's service is debugged; the other .NET services run without the debugger (their output prefixed
+  `[service]`), and the non-.NET services' logs come to the Output window. Services reach each other by name.
+- Visual Studio's compose launch profile (`Properties/launchSettings.json` next to the compose file,
+  `"commandName": "DockerCompose"`) is honoured: `serviceActions` (StartDebugging / StartWithoutDebugging /
+  DoNotStart), `serviceName` + `launchBrowser` + `launchUrl` (`{ServicePort}` = the mapped port).
+- **Ctrl+F5** runs it all without the debugger; Stop / Shift+F5 runs `docker compose down`.
+
 ## Debugging in a container (Phase 30)
 
 - A launch profile with `"commandName": "Docker"` in `Properties/launchSettings.json` — the **Container (Dockerfile)**
