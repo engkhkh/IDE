@@ -460,7 +460,7 @@
       <div class="settings-head"><b id="pubTitle">Publish</b></div>
       <label class="rf-row">Profile <select id="pubProfile"></select></label>
       <label class="rf-row">Name <input id="pubName" spellcheck="false"></label>
-      <label class="rf-row">Target <select id="pubTarget"><option value="folder">Folder</option><option value="azure">Azure App Service (zip deploy)</option></select></label>
+      <label class="rf-row">Target <select id="pubTarget"><option value="folder">Folder</option><option value="azure">Azure App Service (zip deploy)</option><option value="container">Container registry / Docker</option></select></label>
       <label class="rf-row pub-folder">Folder <input id="pubFolder" spellcheck="false" placeholder="bin\Release\net8.0\publish\"></label>
       <div class="rf-row pub-azure hidden"><button id="pubImport">Import publish settings...</button><span class="dlg-desc">Azure portal › your app › Download publish profile</span></div>
       <label class="rf-row pub-azure hidden">Site URL <input id="pubSite" spellcheck="false" placeholder="https://myapp.azurewebsites.net"></label>
@@ -468,11 +468,18 @@
       <label class="rf-row pub-azure hidden">User name <input id="pubUser" spellcheck="false" autocomplete="off"></label>
       <label class="rf-row pub-azure hidden">Password <input id="pubPass" type="password" autocomplete="off"></label>
       <div class="rf-opts pub-azure hidden"><label><input type="checkbox" id="pubLaunch"> Open the site after publishing</label></div>
+      <label class="rf-row pub-ctr hidden">Build with <select id="pubCtrMode"><option value="sdk">.NET SDK (no Dockerfile)</option><option value="dockerfile">Dockerfile</option></select></label>
+      <label class="rf-row pub-ctr hidden">Registry <input id="pubReg" spellcheck="false" placeholder="docker.io · myacr.azurecr.io · ghcr.io — empty: local Docker only"></label>
+      <label class="rf-row pub-ctr hidden">Repository <input id="pubRepo" spellcheck="false" placeholder="myapp (Docker Hub: user/myapp)"></label>
+      <label class="rf-row pub-ctr hidden">Tags <input id="pubTags" spellcheck="false" placeholder="latest; 1.0"></label>
+      <label class="rf-row pub-ctr pub-ctr-sdk hidden">Base image <input id="pubBase" spellcheck="false" placeholder="(default: mcr.microsoft.com/dotnet/aspnet or runtime)"></label>
+      <label class="rf-row pub-ctr pub-ctr-reg hidden">User name <input id="pubRegUser" spellcheck="false" autocomplete="off"></label>
+      <label class="rf-row pub-ctr pub-ctr-reg hidden">Password <input id="pubRegPass" type="password" autocomplete="off" placeholder="password or access token"></label>
       <label class="rf-row">Configuration <select id="pubConfig"><option>Release</option><option>Debug</option></select></label>
       <label class="rf-row">Target framework <select id="pubFramework"></select></label>
       <label class="rf-row">Target runtime <select id="pubRuntime"></select></label>
-      <label class="rf-row">Deployment mode <select id="pubMode"><option value="fdd">Framework-dependent</option><option value="self">Self-contained</option></select></label>
-      <div class="rf-opts"><label class="pub-folder"><input type="checkbox" id="pubSingle"> Produce single file</label><label><input type="checkbox" id="pubR2R"> Enable ReadyToRun</label><label><input type="checkbox" id="pubTrim"> Trim unused code</label><label><input type="checkbox" id="pubClean"> Delete existing files</label></div>
+      <label class="rf-row pub-noctr">Deployment mode <select id="pubMode"><option value="fdd">Framework-dependent</option><option value="self">Self-contained</option></select></label>
+      <div class="rf-opts pub-noctr"><label class="pub-folder"><input type="checkbox" id="pubSingle"> Produce single file</label><label><input type="checkbox" id="pubR2R"> Enable ReadyToRun</label><label><input type="checkbox" id="pubTrim"> Trim unused code</label><label><input type="checkbox" id="pubClean"> Delete existing files</label></div>
       <div id="pubHint" class="dlg-desc"></div>
       <div class="modal-actions"><button id="pubOpenFolder" title="Open the last publish folder">📂</button><span class="tb-spacer"></span><button id="pubSave">Save Profile</button><button id="pubGo" class="primary">Publish</button><button id="pubCancel">Cancel</button></div>
     </div>

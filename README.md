@@ -19,11 +19,17 @@ running, the path opens in the existing window.
 Requires Node.js 18+ (and the .NET SDK for C#, Git for the Git Changes window).
 
 ```
-cd C:\projects-claude\NovaIDE
+cd E:\projects-claude\NovaIDE
 npm install
 npm start
 ```
 Or double-click `start.bat`.
+
+If `npm install` stops at `node_modules\electron` with **"self-signed certificate in certificate chain"**, your
+network (a company proxy, firewall or antivirus HTTPS scanning) is replacing GitHub's certificate, and Electron's
+own download refuses it. Either point Node at your network's root certificate (`set NODE_EXTRA_CA_CERTS=C:\certs\root.pem`,
+then `npm install` again), or download `electron-v<version>-win32-x64.zip` from github.com/electron/electron/releases
+in the browser into `%LOCALAPPDATA%\electron\Cache`. To just use Nova, run the installer instead — it needs none of this.
 
 ## Build the installer yourself
 Double-click `build-installer.bat` (or `npm run dist`). The result is in `dist\`:
@@ -337,6 +343,21 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
 - **Publish** (Build ▸ Publish..., or the project's context menu): Visual Studio-style folder profiles saved as
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
+
+## Publish to a container registry (Phase 33)
+
+- **Publish ▸ Target: Container registry / Docker** — Visual Studio's *Docker Container Registry* publish. The
+  image is built either with the **.NET SDK** (`dotnet publish -t:PublishContainer`, no Dockerfile needed; optional
+  base image) or with the project's **Dockerfile** (`docker build`, `<DockerfileFile>` / `<DockerfileContext>`
+  honoured). It is pushed to the registry you give (Docker Hub `docker.io`, Azure Container Registry
+  `<name>.azurecr.io`, GitHub `ghcr.io`, or any other), with one or more tags (`1.0; latest`). Leave the registry
+  empty to keep the image in the local Docker only; Nova then prints the `docker run` line.
+- Sign-in: the user name is in the profile, the password or access token is saved encrypted by Nova (never in the
+  `.pubxml`). Dockerfile builds use `docker login --password-stdin`; SDK builds pass it through the SDK's
+  `SDK_CONTAINER_REGISTRY_UNAME` / `_PWORD` variables. A wrong password, an invalid image name or tag, or a Docker
+  Hub name without `<user>/` is reported with the fix.
+- Profiles are Visual Studio's (`PublishProvider` ContainerRegistry, `RegistryUrl`, `PublishImageTag`,
+  `ContainerPublishMethod` NetSdk / DockerDesktop), so Visual Studio opens them too.
 
 ## Several Compose services under the debugger, container diagnostics (Phase 32)
 
