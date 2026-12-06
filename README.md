@@ -338,6 +338,21 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Debugging in a container (Phase 30)
+
+- A launch profile with `"commandName": "Docker"` in `Properties/launchSettings.json` — the **Container (Dockerfile)**
+  profile Visual Studio's *Add ▸ Docker Support* writes — appears in the profile button with 🐳. With it, **F5**
+  works like Visual Studio's fast mode: the project is built on your machine, the Dockerfile's `base` stage (the
+  runtime image) is built, and a development container starts with your build output mounted at `/app`, the Linux
+  .NET debugger mounted at `/remote_debugger` and the ports published (`publishAllPorts`, `httpPort`). The debugger
+  runs inside the container (`docker exec`), so breakpoints, stepping, variables and the Immediate window work as
+  usual, with no path mapping. The browser opens the profile's `launchUrl` (`{Scheme}://{ServiceHost}:{ServicePort}`)
+  on the mapped port, and the profile's `environmentVariables` reach the program.
+- **Ctrl+F5** runs the program in the container without the debugger; Stop removes the container
+  (`containerKeepRunning` keeps it). `<DockerfileFile>`, `<DockerfileContext>` and `<DockerfileTag>` in the project
+  are honoured. Needs Docker Desktop with Linux containers; on Windows / macOS Nova downloads the Linux build of
+  netcoredbg once. Docker Compose (several containers) isn't supported yet.
+
 ## Publish to Azure, next edits across files, XLIFF editor (Phase 29)
 
 - **Publish to Azure App Service** (Build ▸ Publish..., Target: Azure App Service): **Import publish settings...**

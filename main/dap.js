@@ -181,7 +181,7 @@ function connect(id, port) {
   });
 }
 
-async function start({ type, parentId, cwd }, owner = 0) {
+async function start({ type, parentId, cwd, pipe }, owner = 0) {
   const id = nextId++;
   const rec = { id, owner, buffer: Buffer.alloc(0), stderr: '' };
   sessions.set(id, rec);
@@ -199,6 +199,8 @@ async function start({ type, parentId, cwd }, owner = 0) {
   const r = await resolveAdapter(type);
   if (!r.ok) { sessions.delete(id); return { error: r.message, missing: r.missing, installable: r.installable, name: r.name }; }
   const spec = r.spec;
+  // the debugger runs elsewhere (a container): `docker exec -i <name> /remote_debugger/netcoredbg --interpreter=vscode`
+  if (pipe && pipe.program) { spec.command = pipe.program; spec.args = [...(pipe.args || []), pipe.debugger, ...spec.args]; spec.kind = 'stdio'; rec.pipe = true; }
   const proc = spawn(spec.command, spec.args, { cwd: cwd || os.homedir(), env: { ...process.env, ...(spec.env || {}) }, windowsHide: true });
   rec.proc = proc;
   proc.stderr.on('data', (d) => { rec.stderr = (rec.stderr + d.toString()).slice(-8000); send('dap:log', { id, text: d.toString() }); });

@@ -118,6 +118,7 @@ contextBridge.exposeInMainWorld('ide', {
   docker: { list: invoke('docker:list'), action: invoke('docker:action'), logs: invoke('docker:logs'), inspect: invoke('docker:inspect'), path: invoke('docker:path') },
   db: { schema: invoke('db:schema'), query: invoke('db:query'), create: invoke('db:create'), connect: invoke('db:connect'), apply: invoke('db:apply'), forget: invoke('db:forget'), parse: invoke('db:parse') },
   nodeheap: { env: invoke('nodeheap:env') },
+  ctdbg: { prepare: invoke('ctdbg:prepare'), stop: invoke('ctdbg:stop'), browserUrl: invoke('ctdbg:browserUrl') },
   azure: { parseSettings: invoke('azure:parseSettings'), setPassword: invoke('azure:setPassword'), hasPassword: invoke('azure:hasPassword'), deploy: invoke('azure:deploy') },
   mcpc: { list: invoke('mcpc:list'), call: invoke('mcpc:call'), stop: invoke('mcpc:stop'), signIn: invoke('mcpc:signIn'), signOut: invoke('mcpc:signOut') },
   sync: { upload: invoke('sync:upload'), download: invoke('sync:download') },
@@ -236,7 +237,7 @@ contextBridge.exposeInMainWorld('ide', {
   },
 
   on: (channel, fn) => {
-    const allowed = ['menu', 'proc:data', 'proc:exit', 'app:beforeClose', 'term:data', 'term:exit', 'fs:changed', 'settings:changed', 'lsp:state', 'lsp:notification', 'lsp:serverRequest', 'lsp:log', 'dap:message', 'dap:closed', 'dap:log', 'dap:installProgress', 'app:openPath', 'update:status', 'tests:output', 'tests:done', 'tests:debugReady', 'diag:sample', 'ai:chunk', 'ai:done', 'mcp:call', 'azure:progress'];
+    const allowed = ['menu', 'proc:data', 'proc:exit', 'app:beforeClose', 'term:data', 'term:exit', 'fs:changed', 'settings:changed', 'lsp:state', 'lsp:notification', 'lsp:serverRequest', 'lsp:log', 'dap:message', 'dap:closed', 'dap:log', 'dap:installProgress', 'app:openPath', 'update:status', 'tests:output', 'tests:done', 'tests:debugReady', 'diag:sample', 'ai:chunk', 'ai:done', 'mcp:call', 'azure:progress', 'ctdbg:log'];
     if (allowed.includes(channel)) ipcRenderer.on(channel, (_e, payload) => fn(payload));
   }
 });

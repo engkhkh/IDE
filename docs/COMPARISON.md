@@ -40,7 +40,7 @@ Legend: ✅ has it · ◐ partly · ❌ no · **new** = added to Nova in Phase 2
 | Test Explorer, run / debug tests, code coverage | ✅ | ✅ (coverage in all editions since 17.x) | ✅ (dotCover) | ✅ |
 | **HTTP files** (.http with environments, request variables) | ✅ **new** | ✅ | ✅ (HTTP Client) | Ext. (REST Client) |
 | **Endpoints Explorer** (list the API's routes, generate .http requests) | ✅ **new in 0.22** | ✅ | ✅ | ❌ |
-| **Docker / container tools, Compose** | ✅ **new in 0.23** (Containers window; no debugging inside containers) | ✅ | ✅ | Ext. |
+| **Docker / container tools, Compose** | ✅ Containers window (0.23), **debugging .NET in a container — "Container (Dockerfile)" profiles, fast mode (0.30)**; no Compose debugging | ✅ | ✅ | Ext. |
 | **Database explorer / SQL editor** | ✅ SQLite (0.23), **PostgreSQL and SQL Server (0.27)**, **editing rows (0.28)** | ◐ (SQL Server Object Explorer) | ✅ (DataGrip engine) | Ext. |
 | Remote development (SSH, WSL, containers) | ❌ | ◐ | ✅ (Gateway) | ✅ |
 | Publish (folder, Azure) | ✅ folder profiles (0.26), **Azure App Service zip deploy (0.29)**, .pubxml | ✅ | ✅ | Ext. |
@@ -69,13 +69,14 @@ Legend: ✅ has it · ◐ partly · ❌ no · **new** = added to Nova in Phase 2
 
 Phase 21 added everything marked **new** above. Each has unit tests and end-to-end checks in the packaged app.
 
-Still missing after 0.29.0:
+Still missing after 0.30.0:
 
 1. **Remote development** (SSH / WSL / containers as the place the code runs) and **Live Share / Code With Me** —
    both need a server-side component (a remote agent, a relay service) that Nova does not have.
 2. ~~AI agent mode and inline completions~~ — added in 0.26.0.
-3. **Debugging inside containers** (Publish to Azure App Service was added in 0.29.0 — zip deploy, not Container Apps or
-   Functions; SQL Server and PostgreSQL connections in 0.27.0, without Windows authentication or LocalDB for SQL Server).
+3. ~~Debugging inside containers~~ — added in 0.30.0 for single .NET projects (Docker Compose / multi-container
+   debugging is not). Publish covers folders and Azure App Service (zip deploy), not Container Apps or Functions;
+   SQL Server has no Windows authentication or LocalDB.
 
 0.22.0 added the split editor (document groups), split terminal, spell checker and Endpoints Explorer; 0.23.0 the AI
 Chat, Containers window, Database Explorer (SQLite) and Settings Sync.
@@ -98,7 +99,7 @@ integration works through an MCP server. What it had that Nova lacked, and what 
 | Hot Reload while debugging | ❌ (Nova's Hot Reload runs without the debugger) |
 | Attach to anything, decompile libraries without symbols | ◐ attach to a process; decompiling **new in 0.25** (ilspycmd) |
 | XAML editing, XAML Preview, Live Visual Tree, XAML Hot Reload | ❌ |
-| .NET MAUI / Android / iOS on devices, Godot 4, Blazor WebAssembly, Aspire, debugging in containers | ❌ (need SDKs and devices) |
+| .NET MAUI / Android / iOS on devices, Godot 4, Blazor WebAssembly, Aspire | ❌ (need SDKs and devices); debugging in containers ✅ since 0.30 |
 | Live requests with their SQL, EF Core migrations | ◐ EF Core migrations **new in 0.25**; no live request view |
 | Reqnroll / SpecFlow | ✅ **new in 0.25** (.feature files, step matching, F12, warnings) |
 | .resx / XLIFF editors | ✅ .resx editor with culture columns (0.25), **XLIFF 1.2 / 2.0 editor with AI translation (0.29)** |

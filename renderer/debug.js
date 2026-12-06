@@ -119,6 +119,7 @@ async function resolveLaunchConfig({ stopAtEntry }) {
         // Properties/launchSettings.json: URLs, environment, arguments, working folder, browser (like Visual Studio)
         const lp = typeof lpForProject === 'function' ? await lpForProject(csproj) : null;
         if (!lp) return { patch: { program: target } };
+        if (lp.container) return ctdPreLaunch(csproj, target, lp.profile);
         log(`Launch profile: ${lp.name}${lp.env.ASPNETCORE_URLS ? ` (${lp.env.ASPNETCORE_URLS})` : ''}\n`, 'info');
         lpOpenBrowserWhenReady(lp.browserUrl);
         return { patch: { program: target, cwd: lp.cwd, args: lp.args, env: { DOTNET_ENVIRONMENT: 'Development', ...lp.env } } };
@@ -165,8 +166,9 @@ async function startDebugging({ stopAtEntry = false } = {}) {
     if (r.error) { log(`${r.error}\n`, 'info'); showPanel('output'); status(r.error); return; }
     await saveAll();
     const config = { ...r.config };
+    let pre = null;
     if (r.preLaunch) {
-      const pre = await r.preLaunch();
+      pre = await r.preLaunch();
       if (pre.error) { log(`${pre.error}\n`, 'stderr'); status(pre.error); return; }
       Object.assign(config, pre.patch || {});
     }
@@ -176,8 +178,9 @@ async function startDebugging({ stopAtEntry = false } = {}) {
       if (he && !he.error) { const env = { ...(config.env || {}) }; env.NODE_OPTIONS = [env.NODE_OPTIONS, he.NODE_OPTIONS].filter(Boolean).join(' '); env.NOVA_HEAP_AGENT = he.NOVA_HEAP_AGENT; config.env = env; }
     }
     DBG.config = { ...r, config };
-    log(`\n------ Debugging ${r.name} (${config.type}) started: ${new Date().toLocaleTimeString()} ------\n`, 'info');
-    const s = await createSession(config.type, null, config.cwd);
+    DBG.container = pre && pre.container ? pre.container : null;
+    log(`\n------ Debugging ${r.name} (${config.type}${DBG.container ? `, in container ${DBG.container.container}` : ''}) started: ${new Date().toLocaleTimeString()} ------\n`, 'info');
+    const s = await createSession(config.type, null, pre && pre.pipe ? pre.hostCwd : config.cwd, pre && pre.pipe);
     if (!s) return;
     s.name = r.name;
     DBG.root = s;
@@ -222,15 +225,15 @@ async function debugAttach({ pid, name, cwd }) {
 }
 window.debugAttach = debugAttach;
 
-async function createSession(type, parent, cwd) {
-  let res = await api.dap.start({ type, parentId: parent ? parent.id : undefined, cwd });
+async function createSession(type, parent, cwd, pipe) {
+  let res = await api.dap.start({ type, parentId: parent ? parent.id : undefined, cwd, pipe });
   if (res.missing && res.installable) {
     if (!confirm(`${res.message}\n\nDownload and install it now?`)) { status('Debugger not installed'); return null; }
     showPanel('output');
     const inst = await api.dap.install(type);
     log(`${inst.output}\n`, inst.ok ? 'info' : 'stderr');
     if (!inst.ok) { status('Debugger install failed (see Output)'); return null; }
-    res = await api.dap.start({ type, cwd });
+    res = await api.dap.start({ type, cwd, pipe });
   }
   if (res.error) { log(`${res.error}\n`, 'stderr'); showPanel('output'); status('Could not start the debugger'); return null; }
   const s = new DebugSession(res.id, type, parent);

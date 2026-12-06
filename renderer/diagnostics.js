@@ -61,7 +61,7 @@ api.on('diag:sample', (m) => {
 // ---------------- debugger hooks ----------------
 bus.on('debugStarted', ({ session, name, pid, type }) => {
   if (state.settings.diagShowOnDebug !== false) showSide('diag');
-  dgStart({ kind: 'debug', name, dapId: session.id, pid: pid || null, extra: { dotnet: type === 'coreclr', node: type === 'pwa-node' } });
+  dgStart({ kind: 'debug', name, dapId: session.id, pid: pid || null, extra: { dotnet: type === 'coreclr' && !DBG.container, node: type === 'pwa-node', container: !!DBG.container } });
 });
 bus.on('debugEvent', (ev) => {
   const s = DG.s;

@@ -23,7 +23,8 @@ const DEFAULTS = {
   aiInlineModel: '',        // empty: the chat model
   aiNextEdit: false,        // AI next-edit suggestions after you change code (Tab goes there, Tab applies)
   aiNextEditFiles: true,    // …also in other files that use the changed names
-  azureDeployPollMs: 2000,  // how often Publish asks Azure how a zip deployment is going
+  azureDeployPollMs: 2000,
+  containerKeepRunning: false, // keep the development container after debugging (faster next start, like Visual Studio)  // how often Publish asks Azure how a zip deployment is going
   aiAgentMcp: true,         // agent mode also uses the tools of the MCP servers in .mcp.json / aiMcpServers
   aiMcpServers: {},         // your own MCP servers: { "name": { "command": "npx", "args": [...] } | { "type": "http", "url": "..." } }
   aiMcpConfirm: 'writes',   // ask before an MCP tool runs: always | writes (tools not marked read-only) | never

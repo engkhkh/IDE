@@ -19,7 +19,8 @@ function lpSplitArgs(s) {
   return out;
 }
 
-// the profiles that run the project itself (IIS Express / Docker profiles need other hosts)
+// the profiles that run the project itself, and "Container (Dockerfile)" ones (commandName Docker: containerdebug.js);
+// IIS Express profiles need another host
 async function lpProfiles(csproj) {
   if (!csproj) return [];
   const file = `${dirName(csproj)}${sep()}Properties${sep()}launchSettings.json`;
@@ -27,7 +28,7 @@ async function lpProfiles(csproj) {
   try { text = await api.readFile(file); } catch { return []; }
   try {
     const json = lpParse(text);
-    return Object.entries(json.profiles || {}).filter(([, p]) => !p.commandName || p.commandName === 'Project').map(([name, p]) => ({ name, ...p, file }));
+    return Object.entries(json.profiles || {}).filter(([, p]) => !p.commandName || p.commandName === 'Project' || p.commandName === 'Docker').map(([name, p]) => ({ name, ...p, file, container: p.commandName === 'Docker' }));
   } catch (e) { status(`launchSettings.json could not be read: ${e.message}`); return []; }
 }
 const lpKey = (csproj) => `nova.launchProfile:${normPathKey(csproj)}`;
@@ -39,7 +40,7 @@ async function lpSelected(csproj) {
   if (!list.length) return null;
   const want = lpChosenName(csproj);
   const proj = baseName(csproj).replace(/\.\w+proj$/i, '');
-  return list.find((p) => p.name === want) || list.find((p) => p.name === proj) || list[0];
+  return list.find((p) => p.name === want) || list.find((p) => p.name === proj) || list.find((p) => !p.container) || list[0];
 }
 
 // what starting with a profile means: environment, arguments, working folder, browser address
@@ -65,6 +66,7 @@ function lpApply(profile, csproj) {
 // for the debugger / profiler: everything at once (null when the project has no launch profile)
 async function lpForProject(csproj) {
   const p = await lpSelected(csproj);
+  if (p && p.container) return { name: p.name, container: true, profile: p };
   return p ? lpApply(p, csproj) : null;
 }
 
@@ -95,7 +97,7 @@ async function lpPick(anchor) {
   const cur = await lpSelected(proj);
   const r = anchor ? anchor.getBoundingClientRect() : { left: 200, bottom: 40 };
   popup(r.left, r.bottom, [
-    ...list.map((p) => ({ label: `${p === cur || p.name === cur.name ? '● ' : '   '}${p.name}${p.applicationUrl ? `  (${p.applicationUrl.split(';')[0]})` : ''}`, run: () => { try { localStorage.setItem(lpKey(proj), p.name); } catch { /* */ } status(`Launch profile: ${p.name}`); lpRender(); } })),
+    ...list.map((p) => ({ label: `${p === cur || p.name === cur.name ? '● ' : '   '}${p.container ? '🐳 ' : ''}${p.name}${p.applicationUrl ? `  (${p.applicationUrl.split(';')[0]})` : p.container ? '  (runs in a container)' : ''}`, run: () => { try { localStorage.setItem(lpKey(proj), p.name); } catch { /* */ } status(`Launch profile: ${p.name}`); lpRender(); } })),
     '-',
     { label: 'Open launchSettings.json', run: () => openFile(list[0].file) }
   ]);
@@ -107,7 +109,7 @@ async function lpRender() {
   const proj = state.project && state.project.type === 'dotnet' ? state.project.startup : null;
   const p = proj ? await lpSelected(proj) : null;
   el.classList.toggle('hidden', !p);
-  if (p) { el.textContent = `${p.name} ▾`; el.title = `Launch profile: ${p.name}${p.applicationUrl ? `\n${p.applicationUrl}` : ''}\nClick to choose another (Properties/launchSettings.json)`; }
+  if (p) { el.textContent = `${p.container ? '🐳 ' : ''}${p.name} ▾`; el.title = `Launch profile: ${p.name}${p.applicationUrl ? `\n${p.applicationUrl}` : ''}\nClick to choose another (Properties/launchSettings.json)`; }
 }
 $('#lpProfile').addEventListener('click', (e) => { e.stopPropagation(); lpPick(e.currentTarget); });
 bus.on('folder', () => setTimeout(lpRender, 0));
@@ -117,7 +119,7 @@ Object.assign(commands, { launchProfile: () => lpPick($('#lpProfile')) });
 const lpOrigRunNoDebug = commands.runNoDebug;
 commands.runNoDebug = async (...a) => {
   const proj = state.project && state.project.type === 'dotnet' ? state.project.startup : null;
-  if (proj && !state.runId && !DBG.root) { const lp = await lpForProject(proj); if (lp) lpOpenBrowserWhenReady(lp.browserUrl); }
+  if (proj && !state.runId && !DBG.root) { const lp = await lpForProject(proj); if (lp && !lp.container) lpOpenBrowserWhenReady(lp.browserUrl); }
   return lpOrigRunNoDebug(...a);
 };
 // keep the profile button next to the startup project
