@@ -21,7 +21,10 @@ class LspConnection extends EventEmitter {
 
   start() {
     const { command, args = [], env, cwd, shell } = this.spec;
-    this.proc = spawn(command, args, { cwd, env: { ...process.env, ...env }, shell: !!shell, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    // a server on a remote machine (main/remote.js): the same streams and events over an SSH channel
+    this.proc = this.spec.remote
+      ? require('../remote').spawnProcess(this.spec.remote, this.spec.remoteCommand)
+      : spawn(command, args, { cwd, env: { ...process.env, ...env }, shell: !!shell, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     this.proc.stdout.on('data', (chunk) => this._onData(chunk));
     this.proc.stderr.on('data', (d) => {
       const text = d.toString();
@@ -56,6 +59,7 @@ class LspConnection extends EventEmitter {
       this.buffer = this.buffer.slice(start + len);
       let msg;
       try { msg = JSON.parse(body); } catch (e) { this.emit('stderr', `bad JSON from server: ${e.message}\n`); continue; }
+      if (this.spec.mapIn) msg = this.spec.mapIn(msg);
       this._dispatch(msg);
     }
   }
@@ -77,7 +81,7 @@ class LspConnection extends EventEmitter {
 
   _send(obj) {
     if (this.closed || !this.proc || !this.proc.stdin.writable) return false;
-    const json = JSON.stringify({ jsonrpc: '2.0', ...obj });
+    const json = JSON.stringify({ jsonrpc: '2.0', ...(this.spec.mapOut ? this.spec.mapOut(obj) : obj) });
     this.proc.stdin.write(`Content-Length: ${Buffer.byteLength(json, 'utf8')}\r\n\r\n${json}`);
     return true;
   }
@@ -105,7 +109,8 @@ class LspConnection extends EventEmitter {
   kill() {
     if (!this.proc || this.closed) return;
     try {
-      if (process.platform === 'win32') spawn('taskkill', ['/pid', String(this.proc.pid), '/T', '/F'], { windowsHide: true });
+      if (this.proc.remote) this.proc.kill();
+      else if (process.platform === 'win32') spawn('taskkill', ['/pid', String(this.proc.pid), '/T', '/F'], { windowsHide: true });
       else this.proc.kill('SIGTERM');
     } catch {}
   }

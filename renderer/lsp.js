@@ -26,7 +26,9 @@ const CI_KINDS = [null, 'Text', 'Method', 'Function', 'Constructor', 'Field', 'V
 const toPos = (p) => ({ line: p.lineNumber - 1, character: p.column - 1 });
 const toLspRange = (r) => ({ start: { line: r.startLineNumber - 1, character: r.startColumn - 1 }, end: { line: r.endLineNumber - 1, character: r.endColumn - 1 } });
 const toRange = (r) => ({ startLineNumber: r.start.line + 1, startColumn: r.start.character + 1, endLineNumber: r.end.line + 1, endColumn: r.end.character + 1 });
-const uriPath = (u) => monacoRef.Uri.parse(u).fsPath;
+// a model's file: Monaco spells a remote (ssh://) path as file:///ssh%3A//user%40host%3A22/path
+const lspPathOf = (uri) => (uri.path.startsWith('/ssh://') ? uri.path.slice(1) : uri.fsPath);
+const uriPath = (u) => lspPathOf(monacoRef.Uri.parse(u));
 const docId = (model) => ({ uri: model.uri.toString() });
 
 function toMarkdown(c) {
@@ -67,8 +69,8 @@ async function ensureModels(uris) {
     const uri = monacoRef.Uri.parse(u);
     if (monacoRef.editor.getModel(uri)) return;
     try {
-      const text = await api.readFile(uri.fsPath);
-      if (!monacoRef.editor.getModel(uri)) monacoRef.editor.createModel(text, langFor(uri.fsPath), uri);
+      const text = await api.readFile(lspPathOf(uri));
+      if (!monacoRef.editor.getModel(uri)) monacoRef.editor.createModel(text, langFor(lspPathOf(uri)), uri);
     } catch {}
   }));
 }
@@ -99,14 +101,16 @@ function capable(model, cap) {
 // ---------------- server lifecycle ----------------
 async function ensureServer(lang, root = state.root) {
   if (!root || !monacoRef) return null;
-  if (String(root).startsWith('ssh://')) return null; // remote folders: the language servers would need to run there
   const existing = LSP.byLang.get(lang);
   if (existing && LSP.servers.has(existing)) return existing;
   const ck = `${lang}|${root}`;
   if (LSP.failed.has(ck)) return null;
   if (LSP.ensuring.has(ck)) return LSP.ensuring.get(ck);
   const p = (async () => {
-    const res = await api.lsp.ensure(lang, root, monacoRef.Uri.file(root).toString());
+    // a remote folder: the servers run there (main maps the URIs with this prefix: Monaco's spelling of ssh://user@host:port)
+    const rp = String(root).startsWith('ssh://') ? /^ssh:\/\/[^/]+/.exec(root)[0] : null;
+    if (rp) status(`Starting IntelliSense on ${rp.replace(/^ssh:\/\/[^@]*@/, '').replace(/:\d+$/, '')}...`);
+    const res = await api.lsp.ensure(lang, root, monacoRef.Uri.file(root).toString(), rp ? monacoRef.Uri.file(`${rp}/`).toString().replace(/\/$/, '') : undefined);
     if (state.root && root !== state.root) return null; // folder changed meanwhile
     if (res.state === 'ready') {
       const s = { key: res.key, serverId: res.serverId, name: res.name, capabilities: res.capabilities || {}, languages: res.languages };
@@ -244,7 +248,7 @@ api.on('lsp:notification', ({ key, method, params }) => {
     updateLspStatus();
   }
 });
-api.on('lsp:log', ({ text }) => lspLog(text));
+api.on('lsp:log', ({ text }) => { lspLog(text); if (/^(Copying the language servers|Language servers copied)/.test(text)) log(`IntelliSense: ${text}`, 'info'); });
 
 api.on('lsp:serverRequest', async ({ fid, method, params }) => {
   try {
@@ -662,9 +666,10 @@ $('#stLsp').onclick = async () => {
 async function installServer(serverId) {
   showPanel('output');
   const cmd = serverId === 'csharp' ? 'dotnet tool install --global csharp-ls' : '';
-  log(`\n> ${cmd}\n`, 'info');
+  const remote = String(state.root || '').startsWith('ssh://');
+  log(`\n> ${cmd}${remote ? ' (on the remote machine)' : ''}\n`, 'info');
   status('Installing language server...');
-  const r = await api.lsp.install(serverId);
+  const r = await api.lsp.install(serverId, state.root);
   log(`${r.output}\n`, r.ok ? null : 'stderr');
   if (r.ok) { log('Language server installed. Starting IntelliSense...\n', 'info'); await resetLsp({ stop: false }); }
   else status('Language server install failed (see Output)');
@@ -680,7 +685,7 @@ bus.on('ready', () => {
     openCodeEditor(_source, resource, sel) {
       const line = sel ? (sel.startLineNumber || sel.lineNumber) : undefined;
       const col = sel ? (sel.startColumn || sel.column) : undefined;
-      openFile(resource.fsPath, line, col);
+      openFile(lspPathOf(resource), line, col);
       return true;
     }
   });

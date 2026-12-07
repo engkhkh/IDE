@@ -97,13 +97,46 @@ async function handleServerRequest(rec, msg) {
   }
 }
 
+// ---------------- servers for a remote folder (ssh://): they run on that machine ----------------
+// Nova's bundled Node servers are copied there once (needs Node 18+ there); the others are used when installed there
+const REMOTE_BINS = {
+  csharp: { name: 'csharp-ls', dirs: ['~/.dotnet/tools'], args: '' },
+  dart: { name: 'dart', dirs: ['~/flutter/bin', '~/fvm/default/bin'], args: 'language-server --protocol=lsp --client-id=nova-ide' },
+  clangd: { name: 'clangd', dirs: [], args: '--background-index' },
+  go: { name: 'gopls', dirs: ['~/go/bin'], args: '' },
+  rust: { name: 'rust-analyzer', dirs: ['~/.cargo/bin'], args: '' }
+};
+const BUNDLED_PKGS = { typescript: ['typescript-language-server', 'typescript'], python: ['pyright'] };
+function pkgDir(name) { return require('./servers').unpacked(path.dirname(require.resolve(`${name}/package.json`))); }
+async function remoteSpec(def, root, clientPrefix, onLog) {
+  const remote = require('../remote');
+  const host = remote.parseUri(root).host;
+  if (BUNDLED_PKGS[def.id]) {
+    const v = await remote.nodeVersion(root);
+    if (!v || v.major < 18) return { missing: `${def.name} IntelliSense on ${host} needs Node.js 18 or newer there${v ? ` (it has ${v.text})` : ''}: install it there (e.g. from nodejs.org or your package manager) and reopen the file.` };
+    const pkgs = BUNDLED_PKGS[def.id].map((n) => ({ name: n, dir: pkgDir(n), version: require(`${n}/package.json`).version }));
+    const key = pkgs.map((p) => `${p.name}-${p.version}`).join('_');
+    const dir = await remote.ensureLspBundle(root, pkgs.map((p) => ({ dir: p.dir, as: `node_modules/${p.name}` })), key, onLog);
+    const nm = `${dir}/node_modules`;
+    const main = def.id === 'typescript' ? `${nm}/typescript-language-server/lib/cli.mjs` : `${nm}/pyright/langserver.index.js`;
+    const spec = { remote: root, remoteCommand: `node ${remote.shq(main)} --stdio`, ...remote.lspMappers(root, clientPrefix) };
+    if (def.id === 'typescript') spec.initializationOptions = { ...def.initializationOptions(root), tsserver: { path: `${nm}/typescript/lib/tsserver.js` } };
+    return { spec };
+  }
+  const b = REMOTE_BINS[def.id];
+  if (!b) return { missing: `${def.name} isn't available for remote folders` };
+  const file = await remote.whichRemote(root, b.name, b.dirs);
+  if (!file) return { missing: `${def.name} IntelliSense on ${host} needs ${b.name} installed there.`, install: def.install ? { label: `${def.install.label} on ${host}`, command: def.install.command } : null };
+  return { spec: { remote: root, remoteCommand: `${remote.shq(file)}${b.args ? ` ${b.args}` : ''}`, ...remote.lspMappers(root, clientPrefix) } };
+}
+
 async function start(def, spec, root, rootUri, owner) {
   const key = `${owner}|${def.id}|${root}`;
   const rec = { key, def, root, rootUri, owner, state: 'starting', capabilities: null };
   servers.set(key, rec);
   state(rec, 'starting');
 
-  const conn = new LspConnection({ ...spec, cwd: root });
+  const conn = new LspConnection({ ...spec, cwd: spec.remote ? undefined : root });
   rec.conn = conn;
   conn.on('request', (msg) => handleServerRequest(rec, msg));
   conn.on('notification', (msg) => send('lsp:notification', { key, method: msg.method, params: msg.params }));
@@ -117,14 +150,15 @@ async function start(def, spec, root, rootUri, owner) {
   rec.ready = (async () => {
     try { conn.start(); } catch (e) { throw new Error(`could not start ${spec.command}: ${e.message}`); }
     const result = await conn.request('initialize', {
-      processId: process.pid,
+      // a remote server would exit at once watching a process id that doesn't exist on its machine
+      processId: spec.remote ? null : process.pid,
       clientInfo: { name: 'Nova IDE', version: '0.3.0' },
       locale: 'en',
       rootPath: root,
       rootUri,
       workspaceFolders: [{ uri: rootUri, name: path.basename(root) }],
       capabilities: CLIENT_CAPABILITIES,
-      initializationOptions: def.initializationOptions ? def.initializationOptions(root) : undefined
+      initializationOptions: spec.initializationOptions || (def.initializationOptions ? def.initializationOptions(root) : undefined)
     }, 120000);
     rec.capabilities = result.capabilities || {};
     rec.serverInfo = result.serverInfo || null;
@@ -142,14 +176,24 @@ async function start(def, spec, root, rootUri, owner) {
   }
 }
 
-async function ensure(languageId, root, rootUri) {
+async function ensure(languageId, root, rootUri, clientPrefix) {
   const s = await settings.read();
   if (s.intellisense === false) return { state: 'disabled' };
   const found = serverFor(languageId, s.lspServers || {});
   if (!found) return { state: 'none' };
-  const { def, spec, disabled } = found;
+  let { def, spec, disabled } = found;
   const base = { serverId: def.id, name: def.name };
   if (disabled) return { ...base, state: 'disabled' };
+  if (String(root).startsWith('ssh://')) {
+    // one server per window, language and remote folder; found / copied on first use
+    const key = `${ownerId()}|${def.id}|${root}`;
+    if (!servers.has(key)) {
+      let r;
+      try { r = await remoteSpec(def, root, clientPrefix, (text) => send('lsp:log', { key, text })); } catch (e) { return { ...base, state: 'error', message: e.message }; }
+      if (r.missing) return { ...base, state: 'missing', message: r.missing, install: r.install || null, remote: true };
+      spec = r.spec;
+    } else spec = spec || { remote: root }; // running already: the spec isn't used again
+  }
   if (!spec) return { ...base, state: 'missing', message: def.missing || `${def.name} language server not found`, install: def.install ? { label: def.install.label, command: def.install.command } : null };
 
   // every window has its own servers (two windows may even have the same folder open)
@@ -178,9 +222,18 @@ function stopAll(exceptRoot, owner = ownerId()) {
   return Promise.all([...servers.values()].filter((r) => r.owner === owner && r.root !== exceptRoot).map(stop));
 }
 
-function runInstall(serverId) {
+function runInstall(serverId, root) {
   const def = SERVERS.find((s) => s.id === serverId);
   if (!def || !def.install) return Promise.resolve({ ok: false, output: 'Nothing to install' });
+  // a remote folder: install it on that machine
+  const remote = require('../remote');
+  if (root && remote.isRemote(root)) {
+    return (async () => {
+      const r = await remote.runCapture(root, def.install.command, { DOTNET_NOLOGO: '1', DOTNET_CLI_TELEMETRY_OPTOUT: '1' }).catch((e) => ({ ok: false, stdout: '', stderr: e.message }));
+      const output = `${r.stdout || ''}${r.stderr || ''}`;
+      return { ok: r.ok || /already installed/i.test(output), output: r.code === 127 ? `${def.install.checkHint || 'The tool needed to install it is missing there'}\n${output}` : output };
+    })();
+  }
   const run = (cmd) => new Promise((resolve) => exec(cmd, { windowsHide: true, timeout: 300000 }, (err, stdout, stderr) => resolve({ ok: !err, output: `${stdout || ''}${stderr || ''}${err && !stderr ? err.message : ''}` })));
   return (async () => {
     if (def.install.check) {
@@ -203,7 +256,7 @@ module.exports = {
   register({ ipcMain, send: s, ownerId: o }) {
     send = s;
     if (o) ownerId = o;
-    ipcMain.handle('lsp:ensure', (_e, languageId, root, rootUri) => ensure(languageId, root, rootUri));
+    ipcMain.handle('lsp:ensure', (_e, languageId, root, rootUri, clientPrefix) => ensure(languageId, root, rootUri, clientPrefix));
     ipcMain.handle('lsp:request', async (_e, key, method, params) => {
       const rec = servers.get(key);
       if (!rec || rec.state !== 'ready') return { error: 'server not running' };
@@ -221,7 +274,7 @@ module.exports = {
     });
     ipcMain.handle('lsp:stopAll', (_e, exceptRoot) => stopAll(exceptRoot));
     ipcMain.handle('lsp:restart', async () => { await stopAll(null); return true; });
-    ipcMain.handle('lsp:install', (_e, serverId) => runInstall(serverId));
+    ipcMain.handle('lsp:install', (_e, serverId, root) => runInstall(serverId, root));
     ipcMain.handle('lsp:list', () => SERVERS.map((d) => ({ id: d.id, name: d.name, languages: d.languages, bundled: !!d.bundled, available: !!d.resolve() })));
     ipcMain.handle('lsp:running', () => [...servers.values()].filter((r) => r.owner === ownerId()).map((r) => ({ key: r.key, serverId: r.def.id, name: r.def.name, root: r.root, state: r.state })));
   },

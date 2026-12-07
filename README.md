@@ -344,6 +344,20 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## IntelliSense in remote folders (Phase 36)
+
+- **The language servers run on the remote machine**, next to the code, so completion, hover, signature help,
+  diagnostics (squiggles and the Error List), Go to Definition, Find All References and Rename work in SSH folders as
+  they do locally — across files, with the remote project's `tsconfig.json` / Python environment.
+- **TypeScript/JavaScript and Python** need nothing installed there except Node.js 18 or later: the first time, Nova
+  copies its bundled servers (typescript-language-server + TypeScript, Pyright) to `~/.nova-ide/lsp/<versions>` on
+  that machine (a few MB compressed; Output says *Copying the language servers...* and how long it took). Later
+  sessions reuse the copy, and a new Nova version copies the new servers next to it.
+- **C#, C/C++, Go, Rust, Dart** use the server installed on that machine (`csharp-ls` — also looked for in
+  `~/.dotnet/tools` —, `clangd`, `gopls`, `rust-analyzer`, `dart`). If it is missing, Nova says so and *Install* runs
+  the install command there (e.g. `dotnet tool install -g csharp-ls`).
+- The servers stop when you close the folder or Nova.
+
 ## Debugging on the remote machine (Phase 35)
 
 - **F5 in a remote folder** builds the .NET project there and debugs it there: breakpoints, stepping, locals, the
@@ -375,8 +389,7 @@ or macOS machine you can reach with SSH — a build server, a VM, a cloud box:
 - **Solution Explorer** reads the remote `.sln` and projects; adding projects and NuGet packages runs `dotnet` there.
 - The status bar shows **🖧 SSH: user@host**; if the connection drops it says so, and a click reconnects. Remote
   folders appear in *Open Recent* and reconnect silently with what worked last time.
-- **Not yet remote:** IntelliSense (the language servers would have to run on that machine). Debugging, line
-  staging and file watching work since 0.35.
+- Debugging, line staging and file watching work there since 0.35, IntelliSense since 0.36.
 
 ## Publish to a container registry (Phase 33)
 

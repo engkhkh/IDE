@@ -359,6 +359,138 @@ function debuggerCommand(debuggerPath) {
   const inner = `echo "@@NOVAPID $$" >&2; exec ${shq(debuggerPath)} --interpreter=vscode`;
   return `if setsid -w true >/dev/null 2>&1; then exec setsid -w sh -c ${shq(inner)}; else exec sh -c ${shq(inner)}; fi`;
 }
+// any long-running program (a language server): a login shell (PATH with ~/.dotnet/tools etc.) in its own
+// process group, "@@NOVAPID <pid>" on stderr first
+function groupCommand(command) {
+  const inner = `echo "@@NOVAPID $$" >&2; exec "\${SHELL:-/bin/sh}" -lc ${shq(`exec ${command}`)}`;
+  return `if setsid -w true >/dev/null 2>&1; then exec setsid -w sh -c ${shq(inner)}; else exec sh -c ${shq(inner)}; fi`;
+}
+// a program on the remote machine that looks like a child process to its user (stdin / stdout / stderr streams,
+// 'exit' and 'error' events, kill()); usable at once — what is written before the channel opens is queued
+function spawnProcess(uri, command) {
+  const { EventEmitter } = require('events');
+  const { PassThrough } = require('stream');
+  const proc = new EventEmitter();
+  proc.remote = true; proc.pid = null;
+  proc.stdout = new PassThrough(); proc.stderr = new PassThrough();
+  let ch = null, queue = [], ended = false;
+  proc.stdin = { writable: true, write: (d) => { if (ch) ch.write(d); else queue.push(d); return true; }, on() {}, end: () => { if (ch) ch.end(); } };
+  const finish = (code) => { if (ended) return; ended = true; proc.stdin.writable = false; proc.emit('exit', code, null); };
+  proc.kill = () => {
+    if (proc.pid) killGroup(uri, proc.pid).catch(() => {});
+    setTimeout(() => { try { if (ch) ch.close(); } catch {} }, 300);
+  };
+  execChannel(uri, groupCommand(command)).then(({ ch: c }) => {
+    ch = c;
+    for (const d of queue) ch.write(d);
+    queue = [];
+    ch.on('data', (d) => proc.stdout.write(d));
+    let pending = '';
+    ch.stderr.on('data', (d) => {
+      let t = String(d);
+      if (proc.pid == null) {
+        pending += t;
+        const m = /@@NOVAPID (\d+)\r?\n/.exec(pending);
+        if (!m) { if (pending.length < 200) return; proc.pid = 0; t = pending; }
+        else { proc.pid = +m[1]; t = pending.replace(m[0], ''); }
+        pending = '';
+        if (!t) return;
+      }
+      proc.stderr.write(t);
+    });
+    let status = null;
+    ch.on('exit', (code, signal) => { status = code != null ? code : signal ? 128 + 15 : 0; });
+    ch.on('close', () => finish(status == null ? 0 : status));
+  }, (e) => { proc.emit('error', e); finish(-1); });
+  return proc;
+}
+
+// ---------------- language servers on the remote machine ----------------
+// a program on the remote PATH (login shell) or in one of the extra folders (~ = home there)
+async function whichRemote(uri, name, extraDirs = []) {
+  const { c } = conn(uri);
+  const dirs = extraDirs.map((d) => d.replace(/^~(?=\/|$)/, c.home));
+  const script = `command -v ${shq(name)} 2>/dev/null || for d in ${dirs.map(shq).join(' ') || "''"}; do [ -x "$d/${name}" ] && { echo "$d/${name}"; break; }; done`;
+  const r = await execOnce(c, `exec "\${SHELL:-/bin/sh}" -lc ${shq(script)}`, 30000);
+  const p = r.out.trim().split('\n').pop();
+  return p && p.startsWith('/') ? p : null;
+}
+async function nodeVersion(uri) {
+  const { c } = conn(uri);
+  const r = await execOnce(c, `exec "\${SHELL:-/bin/sh}" -lc 'node --version' 2>/dev/null`, 30000);
+  const m = /^v(\d+)\.(\d+)/.exec(r.out.trim());
+  return m ? { major: +m[1], minor: +m[2], text: r.out.trim() } : null;
+}
+// a .tar.gz of folders (ustar; GNU long-name records for paths over 100 bytes), built in memory
+function tarGz(entries) {
+  const zlib = require('zlib');
+  const fs = require('fs');
+  const blocks = [];
+  const header = (name, size, type) => {
+    const h = Buffer.alloc(512);
+    h.write(name.slice(0, 100), 0, 'utf8');
+    h.write(type === '5' ? '0000755\0' : '0000644\0', 100);
+    h.write('0000000\0', 108); h.write('0000000\0', 116);
+    h.write(`${size.toString(8).padStart(11, '0')}\0`, 124);
+    h.write(`${Math.floor(Date.now() / 1000).toString(8).padStart(11, '0')}\0`, 136);
+    h.write('        ', 148); h.write(type, 156); h.write('ustar\0', 257); h.write('00', 263);
+    let sum = 0; for (const b of h) sum += b;
+    h.write(`${sum.toString(8).padStart(6, '0')}\0 `, 148);
+    return h;
+  };
+  const pad = (n) => (n % 512 ? Buffer.alloc(512 - (n % 512)) : Buffer.alloc(0));
+  const add = (name, data, type) => {
+    if (Buffer.byteLength(name) > 100) {
+      const nb = Buffer.from(`${name}\0`);
+      blocks.push(header('././@LongLink', nb.length, 'L'), nb, pad(nb.length));
+    }
+    blocks.push(header(name, data ? data.length : 0, type));
+    if (data && data.length) blocks.push(data, pad(data.length));
+  };
+  const walk = (dir, rel) => {
+    add(`${rel}/`, null, '5');
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) walk(full, `${rel}/${e.name}`);
+      else if (e.isFile()) add(`${rel}/${e.name}`, fs.readFileSync(full), '0');
+    }
+  };
+  for (const { dir, as } of entries) walk(dir, as);
+  blocks.push(Buffer.alloc(1024));
+  return zlib.gzipSync(Buffer.concat(blocks), { level: 6 });
+}
+// Nova's bundled servers copied to ~/.nova-ide/lsp/<key> once (key = their versions), unpacked there
+async function ensureLspBundle(uri, packages, key, onLog = () => {}) {
+  const { c } = conn(uri);
+  const dir = `${c.home}/.nova-ide/lsp/${key}`;
+  try { await sftpCall(c.sftp, 'stat', `${dir}/.complete`); return dir; } catch {}
+  onLog(`Copying the language servers (${packages.map((p) => p.as.split('/').pop()).join(', ')}) to ${dir} on ${c.cfg.host}...\n`);
+  const t0 = Date.now();
+  const gz = tarGz(packages);
+  const tmp = `${c.home}/.nova-ide/lsp/upload-${process.pid}-${Date.now()}.tar.gz`;
+  await mkdirp(c.sftp, `${c.home}/.nova-ide/lsp`);
+  await sftpCall(c.sftp, 'writeFile', tmp, gz);
+  const r = await execOnce(c, `rm -rf ${shq(dir)} && mkdir -p ${shq(dir)} && tar xzf ${shq(tmp)} -C ${shq(dir)} && touch ${shq(`${dir}/.complete`)}; s=$?; rm -f ${shq(tmp)}; exit $s`, 300000);
+  if (r.code !== 0) throw new Error(`could not unpack the language servers there: ${(r.err || r.out).trim().slice(0, 300)}`);
+  onLog(`Language servers copied (${(gz.length / 1048576).toFixed(1)} MB, ${((Date.now() - t0) / 1000).toFixed(1)} s)\n`);
+  return dir;
+}
+// LSP messages: client URIs (file:///ssh%3A//user%40host%3A22/path, as Monaco spells a ssh:// path) <-> file:///path
+// on the remote machine; plain ssh:// paths (rootPath) -> remote paths. Keys too (WorkspaceEdit.changes).
+function lspMappers(root, clientPrefix) {
+  const sshPrefix = parseUri(root).prefix;
+  const out = (s) => (s.startsWith(`${clientPrefix}/`) ? `file://${s.slice(clientPrefix.length)}` : s.startsWith(`${sshPrefix}/`) || s === sshPrefix ? s.slice(sshPrefix.length) || '/' : s);
+  const inn = (s) => (s.startsWith('file:///') ? `${clientPrefix}${s.slice(7)}` : s);
+  const walk = (f) => function m(o) {
+    if (typeof o === 'string') return f(o);
+    if (Array.isArray(o)) return o.map(m);
+    if (!o || typeof o !== 'object') return o;
+    const r = {};
+    for (const [k, v] of Object.entries(o)) r[f(k)] = m(v);
+    return r;
+  };
+  return { mapOut: walk(out), mapIn: walk(inn) };
+}
 function killGroup(uri, pid) {
   let c;
   try { ({ c } = conn(uri)); } catch { return Promise.resolve(false); }
@@ -513,7 +645,7 @@ async function detect(rootUri) {
 module.exports = {
   isRemote, parseUri, makeUri, parseSshConfig, fingerprint, toRemotePaths, toUriPaths, wrapCommand, shq,
   connect, ensure, disconnect, hosts, trustHost, knownKey,
-  readDir, readFile, writeFile, createFile, createDir, rename, stat, remove, run, killRun, runCapture, ensureDebugger, execChannel, debuggerCommand, killGroup, mapPathsIn, forward, unforward, listForwards, shell, search, detect, findFiles, listAll, snapshot, watchPoll,
+  readDir, readFile, writeFile, createFile, createDir, rename, stat, remove, run, killRun, runCapture, ensureDebugger, execChannel, debuggerCommand, groupCommand, spawnProcess, whichRemote, nodeVersion, tarGz, ensureLspBundle, lspMappers, killGroup, mapPathsIn, forward, unforward, listForwards, shell, search, detect, findFiles, listAll, snapshot, watchPoll,
   init({ dir, safeStorage } = {}) { dataDir = dir || null; safe = safeStorage || null; },
   register({ ipcMain, broadcast, app }) {
     try { module.exports.init({ dir: app.getPath('userData'), safeStorage: require('electron').safeStorage }); } catch { /* unit tests */ }
