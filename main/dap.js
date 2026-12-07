@@ -158,7 +158,7 @@ function attachFraming(id, readable) {
       if (rec.buffer.length < h + 4 + len) return;
       const body = rec.buffer.slice(h + 4, h + 4 + len).toString('utf8');
       rec.buffer = rec.buffer.slice(h + 4 + len);
-      try { send('dap:message', { id, msg: JSON.parse(body) }); } catch {}
+      try { const msg = JSON.parse(body); send('dap:message', { id, msg: rec.mapIn ? rec.mapIn(msg) : msg }); } catch {}
     }
   });
 }
@@ -196,6 +196,25 @@ async function start({ type, parentId, cwd, pipe }, owner = 0) {
     return { id };
   }
 
+  // the debugger runs on a remote machine (ssh://...): its stdin / stdout over an SSH channel, paths mapped both ways
+  if (pipe && pipe.ssh) {
+    const remote = require('./remote');
+    let ch, prefix;
+    try { ({ ch, prefix } = await remote.execChannel(pipe.ssh, remote.debuggerCommand(pipe.debugger))); } catch (e) { sessions.delete(id); return { error: `Could not start the debugger on the remote machine: ${e.message}` }; }
+    rec.channel = ch; rec.pipe = true; rec.ssh = pipe.ssh;
+    rec.mapOut = (json) => remote.toRemotePaths(json);
+    rec.mapIn = (msg) => remote.mapPathsIn(msg, prefix);
+    ch.stderr.on('data', (d) => {
+      let t = d.toString();
+      const m = rec.remotePid == null && /@@NOVAPID (\d+)\r?\n/.exec(t);
+      if (m) { rec.remotePid = +m[1]; t = t.replace(m[0], ''); }
+      if (!t) return;
+      rec.stderr = (rec.stderr + t).slice(-8000); send('dap:log', { id, text: t });
+    });
+    ch.on('close', (code) => closed(id, { code: code == null ? 0 : code }));
+    attachFraming(id, ch);
+    return { id, name: 'netcoredbg (remote)' };
+  }
   const r = await resolveAdapter(type);
   if (!r.ok) { sessions.delete(id); return { error: r.message, missing: r.missing, installable: r.installable, name: r.name }; }
   const spec = r.spec;
@@ -230,9 +249,10 @@ async function start({ type, parentId, cwd, pipe }, owner = 0) {
 function write(id, msg) {
   const rec = sessions.get(id);
   if (!rec || rec.closed) return false;
-  const json = JSON.stringify(msg);
+  const json = rec.mapOut ? rec.mapOut(JSON.stringify(msg)) : JSON.stringify(msg);
   const data = `Content-Length: ${Buffer.byteLength(json, 'utf8')}\r\n\r\n${json}`;
-  if (rec.socket) rec.socket.write(data);
+  if (rec.channel) rec.channel.write(data);
+  else if (rec.socket) rec.socket.write(data);
   else if (rec.proc) rec.proc.stdin.write(data);
   return true;
 }
@@ -242,6 +262,18 @@ function kill(id) {
   if (!rec) return;
   sessions.delete(id);
   try { if (rec.socket) rec.socket.destroy(); } catch {}
+  // a remote debugger: ask it to end the program (terminateDebuggee), then close the channel
+  // a remote debugger: ask it to end the program, then end its process group there and close the channel
+  try {
+    if (rec.channel) {
+      const j = JSON.stringify({ seq: 999999, type: 'request', command: 'disconnect', arguments: { terminateDebuggee: true } });
+      rec.channel.write(`Content-Length: ${Buffer.byteLength(j)}\r\n\r\n${j}`);
+      setTimeout(() => {
+        if (rec.remotePid) require('./remote').killGroup(rec.ssh, rec.remotePid).catch(() => {});
+        try { rec.channel.close(); } catch {}
+      }, 500);
+    }
+  } catch {}
   if (rec.proc && rec.proc.exitCode === null) {
     try { if (isWin) spawn('taskkill', ['/pid', String(rec.proc.pid), '/T', '/F'], { windowsHide: true }); else rec.proc.kill(); } catch {}
   }
@@ -256,8 +288,10 @@ function adapterPid(id) {
   return rec.parentId ? adapterPid(rec.parentId) : null;
 }
 
+// the remote debugger's pid on its machine (ssh sessions; the program runs under it)
+function remotePid(id) { const rec = sessions.get(id); return rec ? rec.remotePid || null : null; }
 module.exports = {
-  adapterPid,
+  adapterPid, resolveAdapter, remotePid,
   ADAPTERS,
   register({ ipcMain, send: s, app: a }) {
     send = s; app = a;
@@ -267,7 +301,11 @@ module.exports = {
     ipcMain.handle('dap:resolve', (_e, type) => resolveAdapter(type));
     ipcMain.handle('dap:install', (_e, type) => install(type));
     // run a command and capture its output (used for "dotnet msbuild -getProperty:TargetPath")
-    ipcMain.handle('proc:capture', (_e, command, cwd) => run(command, { cwd }));
+    ipcMain.handle('proc:capture', (_e, command, cwd) => {
+      const remote = require('./remote');
+      if (remote.isRemote(cwd)) return remote.runCapture(cwd, command, { DOTNET_CLI_UI_LANGUAGE: 'en', DOTNET_NOLOGO: '1' }).catch((e) => ({ ok: false, code: -1, stdout: '', stderr: e.message }));
+      return run(command, { cwd });
+    });
   },
   windowClosed(owner) { for (const [id, s] of [...sessions]) if (s.owner === owner) kill(id); },
   dispose() { for (const id of [...sessions.keys()]) kill(id); }

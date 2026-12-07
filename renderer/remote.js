@@ -168,14 +168,87 @@ openFolder = async function (p) {
 };
 commands.openRemote = async () => { const uri = await rmShow(); if (uri) await openFolder(uri); };
 
+// ---------------- debugging on the remote machine ----------------
+// F5 on a remote .NET project (debug.js calls this once it is built there): netcoredbg on that machine (its PATH,
+// else ~/.nova-ide/netcoredbg, uploaded once), talking DAP over an SSH channel; main maps the paths both ways
+async function rmDebugPre(csproj, target, lp) {
+  if (lp && lp.container) return { error: 'Container launch profiles are not supported for remote folders: pick another launch profile.' };
+  const d = await api.remote.debugger(csproj);
+  if (d.error) return { error: `Debugger on the remote machine: ${d.error}` };
+  log(`Debugger on ${rmParse(csproj).host}: ${d.path}${d.source === 'PATH' ? '' : ` (${d.source})`}\n`, 'info');
+  if (lp) {
+    log(`Launch profile: ${lp.name}${lp.env.ASPNETCORE_URLS ? ` (${lp.env.ASPNETCORE_URLS})` : ''}\n`, 'info');
+    lpOpenBrowserWhenReady(lp.browserUrl);
+  }
+  return {
+    patch: lp ? { program: target, cwd: lp.cwd, args: lp.args, env: { DOTNET_ENVIRONMENT: 'Development', ...lp.env } } : { program: target },
+    pipe: { ssh: csproj, debugger: d.path },
+    remote: true
+  };
+}
+api.on('remote:log', ({ text }) => log(text, 'info'));
+
+// a web app on the remote machine listens there: once it says so ("Now listening on"), forward its port over SSH
+// and open the browser here on the forwarded port (F5 and Ctrl+F5 both go through launchprofiles.js's lpOutput).
+// Not before: the forward would take the port number first (the same number is used when it is free here).
+const rmOrigLpOutput = lpOutput;
+lpOutput = function (text) {
+  const pending = LP.pendingBrowser;
+  const m = pending && isRemotePath(state.root) ? /^(https?):\/\/(?:localhost|127\.0\.0\.1|\[::1?\]|0\.0\.0\.0|\*|\+)(?::(\d+))?(.*)$/i.exec(pending.url) : null;
+  if (!m) return rmOrigLpOutput(text);
+  if (!/Now listening on:|Application started\./.test(text)) return;
+  LP.pendingBrowser = null;
+  const port = +(m[2] || (m[1].toLowerCase() === 'https' ? 443 : 80));
+  api.remote.forward(state.root, port).then((r) => {
+    if (r.error) { log(`Could not forward port ${port}: ${r.error}\n`, 'stderr'); return; }
+    if (!r.existing) log(`Port ${port} on ${rmParse(state.root).host} is forwarded to localhost:${r.localPort} (SSH)\n`, 'info');
+    const url = `${m[1]}://localhost:${r.localPort}${m[3] || ''}`;
+    api.openExternal(url);
+    status(`Opened ${url}`);
+    rmStatus();
+  });
+};
+// forward a port by hand (status bar menu)
+async function rmForwardPrompt() {
+  const v = await rmAsk('Forward a port from the remote machine', 'Port on the remote machine (for example 5000)');
+  const port = +String(v || '').trim();
+  if (!port || port < 1 || port > 65535) { if (v) status('Not a port number'); return; }
+  const r = await api.remote.forward(state.root, port);
+  if (r.error) { log(`Could not forward port ${port}: ${r.error}\n`, 'stderr'); status(r.error); return; }
+  log(`Port ${port} on ${rmParse(state.root).host} is forwarded to localhost:${r.localPort} (SSH)\n`, 'info');
+  status(`Forwarded: localhost:${r.localPort} → ${rmParse(state.root).host}:${port}`);
+  rmStatus();
+}
+// a one-line question in the host-key dialog's frame
+function rmAsk(title, placeholder) {
+  return new Promise((resolve) => {
+    $('#rmKeyTitle').textContent = title;
+    $('#rmKeyText').innerHTML = '';
+    const input = h('input', { id: 'rmAskInput', placeholder, spellcheck: false, style: 'width:100%' });
+    $('#rmKeyText').appendChild(input);
+    $('#rmKeyTrust').classList.remove('hidden');
+    $('#rmKeyTrust').textContent = 'OK';
+    $('#rmKeyCancel').textContent = 'Cancel';
+    $('#rmKeyDlg').classList.remove('hidden');
+    const done = (v) => { $('#rmKeyDlg').classList.add('hidden'); $('#rmKeyTrust').textContent = 'Trust and connect'; resolve(v); };
+    $('#rmKeyTrust').onclick = () => done(input.value);
+    $('#rmKeyCancel').onclick = () => done(null);
+    input.onkeydown = (e) => { if (e.key === 'Enter') done(input.value); if (e.key === 'Escape') done(null); };
+    focusIfIdle(input);
+  });
+}
+
 // ---------------- status bar ----------------
-function rmStatus(disconnected = false) {
+const rmKey = (p) => `${p.user}@${p.host.includes(':') ? `[${p.host}]` : p.host}:${p.port}`;
+async function rmStatus(disconnected = false) {
   const el = $('#stRemote');
   const p = isRemotePath(state.root) ? rmParse(state.root) : null;
   el.classList.toggle('hidden', !p);
   if (!p) return;
   RM.down = disconnected;
-  el.textContent = `${disconnected ? '⚠' : '🖧'} SSH: ${p.user}@${p.host}${disconnected ? ' (disconnected)' : ''}`;
+  RM.forwards = disconnected ? [] : await api.remote.forwards(rmKey(p)).catch(() => []);
+  el.textContent = `${disconnected ? '⚠' : '🖧'} SSH: ${p.user}@${p.host}${disconnected ? ' (disconnected)' : ''}${RM.forwards.length ? ` · ${RM.forwards.length} port${RM.forwards.length > 1 ? 's' : ''}` : ''}`;
+  el.title = RM.forwards.length ? `Forwarded ports: ${RM.forwards.map((f) => `localhost:${f.localPort} → ${f.remotePort}`).join(', ')}` : 'Remote folder (click for options)';
   el.classList.toggle('st-warn', disconnected);
 }
 $('#stRemote').onclick = (e) => {
@@ -183,7 +256,10 @@ $('#stRemote').onclick = (e) => {
   const p = rmParse(state.root);
   if (!p) return;
   const r = $('#stRemote').getBoundingClientRect();
-  popup(r.left, r.top - 90, [
+  const fw = (RM.forwards || []).map((f) => ({ label: `Stop forwarding localhost:${f.localPort} → ${p.host}:${f.remotePort}`, run: async () => { await api.remote.unforward(rmKey(p), f.remotePort); rmStatus(); } }));
+  popup(r.left, r.top - 110 - fw.length * 24, [
+    ...fw,
+    { label: 'Forward a port...', run: () => rmForwardPrompt(), disabled: !!RM.down },
     { label: RM.down ? 'Reconnect' : 'Refresh files', run: async () => { if (await rmEnsure(state.root)) { rmStatus(); await renderTree(); status(`Connected to ${p.host}`); } } },
     { label: 'Open another remote folder...', run: () => commands.openRemote() },
     { label: `Disconnect from ${p.host} (close the folder)`, run: async () => { await api.remote.disconnect(`${p.user}@${p.host.includes(':') ? `[${p.host}]` : p.host}:${p.port}`); if (typeof closeFolder === 'function') closeFolder(); else { state.root = null; renderTree(); } rmStatus(); } }

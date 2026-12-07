@@ -14,13 +14,13 @@ function dgFmtTime(ms) {
 const dgNow = () => (DG.s ? (DG.s.ended || Date.now()) - DG.s.start : 0);
 
 // ---------------- sessions ----------------
-async function dgStart({ kind, name, dapId = null, pid = null, procId = null, containers = null, extra = {} }) {
+async function dgStart({ kind, name, dapId = null, pid = null, procId = null, containers = null, remote = null, extra = {} }) {
   if (DG.s && !DG.s.ended) await dgStop();
   const s = { kind, name, start: Date.now(), samples: [], events: [], breaks: [], snapshots: [], ended: null, id: null, cpus: 1, exitCode: null, error: null, ...extra };
   DG.s = s;
   DG.hoverT = null; DG.selected = null;
   DG.tab = 'summary';
-  const r = await api.diag.start(containers && containers.length ? { containers, docker: state.settings.dockerPath || 'docker' } : pid ? { pid } : procId != null ? { procId } : { dapId });
+  const r = await api.diag.start(remote ? { remote, pid, dapId } : containers && containers.length ? { containers, docker: state.settings.dockerPath || 'docker' } : pid ? { pid } : procId != null ? { procId } : { dapId });
   if (DG.s !== s) return;
   if (r.error) { s.error = r.error; s.ended = Date.now(); }
   else { s.id = r.id; s.cpus = r.cpus || 1; }
@@ -65,7 +65,9 @@ bus.on('debugStarted', ({ session, name, pid, type }) => {
   // a program in a container: `docker stats` for its container — for Docker Compose, every container of the app
   const ct = DBG.container;
   const containers = ct ? (ct.compose && typeof CMP !== 'undefined' && CMP.up && CMP.up.containers ? CMP.up.containers.map((c) => c.name) : [ct.container || ct.name].filter(Boolean)) : null;
-  dgStart({ kind: 'debug', name, dapId: session.id, pid: pid || null, containers, extra: { dotnet: type === 'coreclr' && !ct, node: type === 'pwa-node', container: !!ct } });
+  // a program on a remote machine (SSH): `ps` there, from the pid the debugger reports
+  const remote = typeof isRemotePath === 'function' && isRemotePath(state.root) ? state.root : null;
+  dgStart({ kind: 'debug', name, dapId: session.id, pid: pid || null, containers, remote, extra: { dotnet: type === 'coreclr' && !ct && !remote, node: type === 'pwa-node', container: !!ct, remote: !!remote } });
 });
 bus.on('debugEvent', (ev) => {
   const s = DG.s;

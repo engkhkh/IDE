@@ -25,7 +25,13 @@ async function listFiles(root, skip, limit = 20000) {
 
 function watch(root, skip, send, owner = 0) {
   unwatch(owner);
-  if (!root || String(root).startsWith('ssh://')) return false; // remote folders: no file watching (refresh on focus)
+  if (!root) return false;
+  // a remote folder: poll it over SSH (find with modification times every 3 s)
+  if (String(root).startsWith('ssh://')) {
+    const stop = require('./remote').watchPoll(root, (paths) => send('fs:changed', { root, paths }));
+    watchers.set(owner, { watcher: { close: stop }, pending: new Set(), timer: null });
+    return true;
+  }
   try {
     const w = { watcher: null, pending: new Set(), timer: null };
     // recursive watching is native on Windows and macOS (and Linux on Node 20+)

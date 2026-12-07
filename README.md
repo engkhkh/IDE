@@ -344,6 +344,21 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Debugging on the remote machine (Phase 35)
+
+- **F5 in a remote folder** builds the .NET project there and debugs it there: breakpoints, stepping, locals, the
+  Immediate window and the call stack work as for local programs. Nova uses `netcoredbg` from the remote machine's
+  PATH, or copies its own Linux build to `~/.nova-ide/netcoredbg` the first time (on Windows it downloads that
+  build from GitHub once, as for containers).
+- **Web apps open in your browser here:** when the app says "Now listening on", Nova forwards its port over SSH
+  (the same number when it is free on your PC) and opens the launch profile's URL on it. Works for F5 and Ctrl+F5.
+- **Forward any port by hand** from the SSH status bar item (*Forward a port...*), e.g. a database on the server;
+  the menu lists the forwards with *Stop forwarding*.
+- **Diagnostic Tools** shows the remote program's CPU and memory (`ps` over the connection).
+- **Files changed on the server** (a `git pull` in the terminal, a generator) show up: the folder is polled every
+  3 seconds, unedited open files reload, Git and Solution Explorer refresh.
+- **Stage Selected Lines** works in remote repositories too.
+
 ## Remote development over SSH (Phase 34)
 
 **File ▸ Open Remote Folder (SSH)...** (or the palette: *Remote: Open Folder over SSH...*) opens a folder on a Linux
@@ -360,8 +375,8 @@ or macOS machine you can reach with SSH — a build server, a VM, a cloud box:
 - **Solution Explorer** reads the remote `.sln` and projects; adding projects and NuGet packages runs `dotnet` there.
 - The status bar shows **🖧 SSH: user@host**; if the connection drops it says so, and a click reconnects. Remote
   folders appear in *Open Recent* and reconnect silently with what worked last time.
-- **Not yet remote:** IntelliSense and debugging (they would need the language servers and netcoredbg on that
-  machine), staging selected lines, and file watching (the Explorer refreshes when the window gets focus).
+- **Not yet remote:** IntelliSense (the language servers would have to run on that machine). Debugging, line
+  staging and file watching work since 0.35.
 
 ## Publish to a container registry (Phase 33)
 

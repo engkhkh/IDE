@@ -54,7 +54,8 @@ async function linuxDebuggerDir({ localDebugger, debuggersDir, arch = 'amd64', o
   try { await fsp.access(path.join(dir, 'netcoredbg', 'netcoredbg')); return path.join(dir, 'netcoredbg'); } catch {}
   const url = `https://github.com/Samsung/netcoredbg/releases/latest/download/netcoredbg-linux-${arch}.tar.gz`;
   if (onLog) onLog(`Downloading the Linux debugger for containers (${url})...\n`);
-  const res = await fetch(url);
+  // a time limit: a blocked or very slow network would otherwise leave F5 waiting forever
+  const res = await fetch(url, { signal: AbortSignal.timeout(180000) }).catch((e) => { throw new Error(`could not download the Linux debugger from GitHub (${e.name === 'TimeoutError' ? 'no answer in 3 minutes' : e.message}). Download netcoredbg-linux-${arch}.tar.gz yourself and unpack it into ${dir}`); });
   if (!res.ok) throw new Error(`could not download the Linux debugger: HTTP ${res.status}`);
   await fsp.mkdir(dir, { recursive: true });
   const tgz = path.join(dir, 'netcoredbg.tar.gz');

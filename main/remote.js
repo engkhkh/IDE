@@ -237,10 +237,11 @@ async function rename(from, to) {
   await sftpCall(c.sftp, 'rename', u.path, t.path);
 }
 async function stat(uri) { const { c, u } = conn(uri); const st = await sftpCall(c.sftp, 'stat', u.path); return { size: st.size, mtimeMs: st.mtime * 1000, isDir: (st.mode & S_IFMT) === S_IFDIR }; }
-function execOnce(c, command, timeoutMs = 120000) {
+function execOnce(c, command, timeoutMs = 120000, input = null) {
   return new Promise((resolve) => {
     c.client.exec(command, (e, ch) => {
       if (e) return resolve({ code: -1, out: '', err: e.message });
+      if (input != null) ch.end(input);
       let out = '', err = '';
       const t = setTimeout(() => { try { ch.close(); } catch {} }, timeoutMs);
       ch.on('data', (d) => { out += d; });
@@ -313,12 +314,95 @@ function killRun(id) {
 }
 
 // run a command to the end and collect its output (dotnet sln add, dotnet add package, ...)
-async function runCapture(cwdUri, command, env = {}) {
+async function runCapture(cwdUri, command, env = {}, input = null) {
   const { c, u } = conn(cwdUri);
   const envPrefix = Object.entries(env).filter(([k]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k)).map(([k, v]) => `export ${k}=${shq(v)}; `).join('');
-  const r = await execOnce(c, `cd ${shq(u.path)} && exec "\${SHELL:-/bin/sh}" -lc ${shq(envPrefix + toRemotePaths(command))}`, 600000);
+  const r = await execOnce(c, `cd ${shq(u.path)} && exec "\${SHELL:-/bin/sh}" -lc ${shq(envPrefix + toRemotePaths(command))}`, 600000, input);
   return { ok: r.code === 0, code: r.code, stdout: toUriPaths(r.out, u, u.path), stderr: toUriPaths(r.err, u, u.path) };
 }
+
+// ---------------- debugging on the remote machine ----------------
+// netcoredbg there: the one on its PATH, else ~/.nova-ide/netcoredbg (uploaded once from Nova's Linux copy, the one
+// container debugging uses: this machine's on Linux x64, else downloaded from Samsung/netcoredbg's releases)
+async function ensureDebugger(uri, { localDir, onLog = () => {} }) {
+  const { c } = conn(uri);
+  const onPath = await execOnce(c, `exec "\${SHELL:-/bin/sh}" -lc 'command -v netcoredbg'`, 30000);
+  if (onPath.code === 0 && onPath.out.trim()) return { path: onPath.out.trim().split('\n').pop(), source: 'PATH' };
+  const dir = `${c.home}/.nova-ide/netcoredbg`;
+  try { const st = await sftpCall(c.sftp, 'stat', `${dir}/netcoredbg`); if (st.mode & 0o111) return { path: `${dir}/netcoredbg`, source: 'uploaded before' }; } catch {}
+  const m = (await execOnce(c, 'uname -m', 20000)).out.trim();
+  const arch = /aarch64|arm64/.test(m) ? 'arm64' : /x86_64|amd64/.test(m) ? 'amd64' : null;
+  if (!arch) return { error: `No netcoredbg build for this machine's processor (${m || 'unknown'}). Install netcoredbg there and put it on the PATH.` };
+  const local = await localDir(arch);
+  const files = [];
+  const walk = async (d, rel) => { for (const e of await fsp.readdir(d, { withFileTypes: true })) { if (e.isDirectory()) await walk(path.join(d, e.name), `${rel}${e.name}/`); else files.push({ from: path.join(d, e.name), to: `${rel}${e.name}` }); } };
+  await walk(local, '');
+  const tmp = `${dir}.uploading`;
+  await execOnce(c, `rm -rf ${shq(tmp)}`, 30000);
+  onLog(`Copying the debugger (netcoredbg, linux-${arch}, ${files.length} files) to ${dir} on ${c.cfg.host}...\n`);
+  for (const f of files) {
+    await mkdirp(c.sftp, rdir(`${tmp}/${f.to}`));
+    await new Promise((resolve, reject) => c.sftp.fastPut(f.from, `${tmp}/${f.to}`, (e) => (e ? reject(e) : resolve())));
+  }
+  const r = await execOnce(c, `chmod 755 ${shq(`${tmp}/netcoredbg`)} && rm -rf ${shq(dir)} && mv ${shq(tmp)} ${shq(dir)}`, 30000);
+  if (r.code !== 0) return { error: `Could not install the debugger: ${r.err.trim()}` };
+  return { path: `${dir}/netcoredbg`, source: 'uploaded' };
+}
+// a command's stdin / stdout as one stream (the debug adapter's DAP channel)
+function execChannel(uri, command) {
+  const { c, u } = conn(uri);
+  return new Promise((resolve, reject) => c.client.exec(`cd ${shq(u.path)} 2>/dev/null; ${command}`, (e, ch) => (e ? reject(e) : resolve({ ch, prefix: u.prefix }))));
+}
+// the debugger in its own process group (the program it starts is in it too); "@@NOVAPID <pid>" on stderr first.
+// Closing the SSH channel doesn't end a program without a pty, so Stop kills the group (killGroup).
+function debuggerCommand(debuggerPath) {
+  const inner = `echo "@@NOVAPID $$" >&2; exec ${shq(debuggerPath)} --interpreter=vscode`;
+  return `if setsid -w true >/dev/null 2>&1; then exec setsid -w sh -c ${shq(inner)}; else exec sh -c ${shq(inner)}; fi`;
+}
+function killGroup(uri, pid) {
+  let c;
+  try { ({ c } = conn(uri)); } catch { return Promise.resolve(false); }
+  return execOnce(c, `kill -TERM -- -${+pid} 2>/dev/null || kill -TERM ${+pid}; sleep 2; kill -KILL -- -${+pid} 2>/dev/null; true`, 15000).then(() => true);
+}
+// DAP messages: ssh:// paths out, remote paths back in (every "path" field that is an absolute remote path)
+function mapPathsIn(msg, prefix) {
+  const walk = (o) => {
+    if (Array.isArray(o)) { o.forEach(walk); return; }
+    if (!o || typeof o !== 'object') return;
+    for (const k of Object.keys(o)) {
+      if (k === 'path' && typeof o[k] === 'string' && o[k].startsWith('/')) o[k] = prefix + o[k];
+      else if (typeof o[k] === 'object') walk(o[k]);
+    }
+  };
+  walk(msg);
+  return msg;
+}
+
+// ---------------- port forwarding ----------------
+// a port on the remote machine opened on this one (127.0.0.1, the same number when free): web apps started there
+const forwards = new Map(); // `${key}|${remotePort}` -> { server, localPort }
+function forward(uri, remotePort, remoteHost = '127.0.0.1') {
+  const { c, u } = conn(uri);
+  const id = `${u.key}|${remoteHost}:${remotePort}`;
+  const have = forwards.get(id);
+  if (have) return Promise.resolve({ localPort: have.localPort, remotePort, existing: true });
+  const net = require('net');
+  const server = net.createServer((sock) => {
+    c.client.forwardOut('127.0.0.1', sock.localPort || 0, remoteHost, remotePort, (e, ch) => {
+      if (e) { sock.destroy(); return; }
+      sock.pipe(ch).pipe(sock);
+      sock.on('error', () => ch.close()); ch.on('error', () => sock.destroy());
+    });
+  });
+  const listen = (port) => new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', () => { server.removeListener('error', reject); resolve(server.address().port); }); });
+  return listen(remotePort).catch(() => listen(0)).then((localPort) => {
+    forwards.set(id, { server, localPort, remotePort, remoteHost, key: u.key });
+    c.client.once('close', () => { try { server.close(); } catch {} forwards.delete(id); });
+    return { localPort, remotePort };
+  });
+}
+function unforward(key, remotePort) { for (const [id, f] of forwards) if (f.key === key && (remotePort == null || f.remotePort === remotePort)) { try { f.server.close(); } catch {} forwards.delete(id); } return true; }
+function listForwards(key) { return [...forwards.values()].filter((f) => !key || f.key === key).map((f) => ({ remotePort: f.remotePort, localPort: f.localPort, remoteHost: f.remoteHost })); }
 
 // ---------------- terminal ----------------
 function shell(uri, { cols = 80, rows = 24 }, onData, onExit) {
@@ -365,6 +449,42 @@ async function findFiles(rootUri, patterns, depth) {
   const r = await execOnce(c, `find ${shq(u.path)} -maxdepth ${depth + 1} \\( ${prune} \\) -prune -o -type f \\( ${names} \\) -print 2>/dev/null | head -n 500`, 60000);
   return r.out.split('\n').filter(Boolean).sort().map((p) => `${u.prefix}${p}`);
 }
+// modification times of every file and folder (the polling watcher): GNU find's -printf, else stat (BSD / macOS)
+async function snapshot(rootUri, limit = 30000) {
+  const { c, u } = conn(rootUri);
+  const prune = SKIP.filter((d) => d !== '.git').map((d) => `-name ${shq(d)}`).join(' -o ');
+  const base = `find ${shq(u.path)} -name .git -prune -o \\( ${prune} \\) -prune -o`;
+  let r = await execOnce(c, `${base} -printf '%T@ %y %p\\n' 2>/dev/null | head -n ${limit}`, 60000);
+  if (r.code !== 0 && !r.out) r = await execOnce(c, `${base} -exec stat -f '%m %HT %N' {} + 2>/dev/null | head -n ${limit}`, 60000);
+  const map = new Map();
+  for (const line of r.out.split('\n')) {
+    const m = /^([\d.]+) (\S+(?: File| Directory| file| directory)?) (.+)$/.exec(line);
+    if (m && m[3] !== u.path) map.set(`${u.prefix}${m[3]}`, m[1]);
+  }
+  return map;
+}
+// a polling watcher for a remote folder: what fs.watch does for local ones (send 'fs:changed' with the paths)
+function watchPoll(rootUri, onChange, intervalMs = 3000) {
+  let last = null, busy = false, stopped = false;
+  const tick = async () => {
+    if (busy || stopped) return;
+    busy = true;
+    try {
+      const now = await snapshot(rootUri);
+      if (last) {
+        const changed = [];
+        for (const [p, t] of now) if (last.get(p) !== t) changed.push(p);
+        for (const p of last.keys()) if (!now.has(p)) changed.push(p);
+        if (changed.length && !stopped) onChange(changed);
+      }
+      last = now;
+    } catch { /* not connected right now: try again next time */ }
+    busy = false;
+  };
+  tick();
+  const timer = setInterval(tick, intervalMs);
+  return () => { stopped = true; clearInterval(timer); };
+}
 // every file (Quick Open, Ctrl+P)
 async function listAll(rootUri, limit = 20000) {
   const { c, u } = conn(rootUri);
@@ -393,7 +513,7 @@ async function detect(rootUri) {
 module.exports = {
   isRemote, parseUri, makeUri, parseSshConfig, fingerprint, toRemotePaths, toUriPaths, wrapCommand, shq,
   connect, ensure, disconnect, hosts, trustHost, knownKey,
-  readDir, readFile, writeFile, createFile, createDir, rename, stat, remove, run, killRun, runCapture, shell, search, detect, findFiles, listAll,
+  readDir, readFile, writeFile, createFile, createDir, rename, stat, remove, run, killRun, runCapture, ensureDebugger, execChannel, debuggerCommand, killGroup, mapPathsIn, forward, unforward, listForwards, shell, search, detect, findFiles, listAll, snapshot, watchPoll,
   init({ dir, safeStorage } = {}) { dataDir = dir || null; safe = safeStorage || null; },
   register({ ipcMain, broadcast, app }) {
     try { module.exports.init({ dir: app.getPath('userData'), safeStorage: require('electron').safeStorage }); } catch { /* unit tests */ }
@@ -403,7 +523,19 @@ module.exports = {
     ipcMain.handle('remote:trustHost', (_e, host, port, fp) => trustHost(host, port, fp));
     ipcMain.handle('remote:disconnect', (_e, key) => disconnect(key));
     ipcMain.handle('remote:hosts', () => hosts());
+    ipcMain.handle('remote:forward', (_e, uri, port) => forward(uri, +port).catch((e) => ({ error: e.message })));
+    ipcMain.handle('remote:unforward', (_e, key, port) => unforward(key, port == null ? null : +port));
+    ipcMain.handle('remote:forwards', (_e, key) => listForwards(key));
+    ipcMain.handle('remote:debugger', async (_e, uri) => {
+      try {
+        const dap = require('./dap');
+        const local = await dap.resolveAdapter('coreclr').catch(() => null);
+        const ctd = require('./containerdebug');
+        const debuggersDir = path.join(app.getPath('userData'), 'debuggers');
+        return await ensureDebugger(uri, { localDir: (arch) => ctd.linuxDebuggerDir({ localDebugger: local && local.ok ? local.spec.command : null, debuggersDir, arch, onLog: (text) => broadcast('remote:log', { text }) }), onLog: (text) => broadcast('remote:log', { text }) });
+      } catch (e) { return { error: e.message }; }
+    });
     ipcMain.handle('remote:forgetPassword', (_e, key) => { sessionPasswords.delete(key); return savePassword(key, null).then(() => true); });
   },
-  dispose() { for (const k of [...conns.keys()]) disconnect(k); }
+  dispose() { for (const k of [...forwards.keys()]) { try { forwards.get(k).server.close(); } catch {} } forwards.clear(); for (const k of [...conns.keys()]) disconnect(k); }
 };

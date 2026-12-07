@@ -120,6 +120,8 @@ async function resolveLaunchConfig({ stopAtEntry }) {
         if (!r.ok || !target) return { error: `Could not find the built program: ${r.stderr || r.stdout}` };
         // Properties/launchSettings.json: URLs, environment, arguments, working folder, browser (like Visual Studio)
         const lp = typeof lpForProject === 'function' ? await lpForProject(csproj) : null;
+        // a project on a remote machine (ssh://): the debugger runs there too
+        if (typeof rmDebugPre === 'function' && isRemotePath(csproj)) return rmDebugPre(csproj, target, lp);
         if (!lp) return { patch: { program: target } };
         if (lp.container) return ctdPreLaunch(csproj, target, lp.profile);
         log(`Launch profile: ${lp.name}${lp.env.ASPNETCORE_URLS ? ` (${lp.env.ASPNETCORE_URLS})` : ''}\n`, 'info');

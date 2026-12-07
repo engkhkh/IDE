@@ -156,6 +156,47 @@ async function tickContainers(s) {
   send('diag:sample', sample);
 }
 
+// ---------------- a program on a remote machine (SSH): `ps` there ----------------
+// "pid ppid rss(KiB) cumulative-cpu-seconds comm" per line (procps: times = seconds of CPU used)
+function parsePsTimes(text) {
+  const out = [];
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line);
+    if (m) out.push({ pid: +m[1], ppid: +m[2], rss: +m[3] * 1024, cpu: +m[4], name: m[5] });
+  }
+  return out;
+}
+// the process and its descendants (rows from `ps`; subtree() below works on the local process table)
+function psSubtree(rows, root) {
+  const kids = new Map();
+  for (const r of rows) { if (!kids.has(r.ppid)) kids.set(r.ppid, []); kids.get(r.ppid).push(r); }
+  const out = [], seen = new Set(), stack = rows.filter((r) => r.pid === root);
+  while (stack.length) { const r = stack.pop(); if (seen.has(r.pid)) continue; seen.add(r.pid); out.push(r); stack.push(...(kids.get(r.pid) || [])); }
+  return out;
+}
+async function tickRemote(s) {
+  const remote = require('./remote');
+  if (!s.ncpu) { const n = await remote.runCapture(s.remote, 'getconf _NPROCESSORS_ONLN').catch(() => null); s.ncpu = Math.max(1, parseInt(n && n.stdout, 10) || 1); }
+  // the program's pid when the debugger reports it, else everything under the remote debugger (not the debugger)
+  if (!s.pid && !s.remoteUnder && s.dapId != null && dap) s.remoteUnder = dap.remotePid(s.dapId);
+  const root = s.pid || s.remoteUnder;
+  if (!root) return;
+  const r = await remote.runCapture(s.remote, 'ps -A -o pid= -o ppid= -o rss= -o times= -o comm=').catch(() => null);
+  if (s.stopped || !r || !r.ok) return;
+  const now = Date.now();
+  const tree = psSubtree(parsePsTimes(r.stdout), root).filter((x) => s.pid || x.pid !== root);
+  if (!tree.length) { if (s.seen) send('diag:sample', { id: s.id, t: now - s.start, cpu: 0, mem: 0, procs: 0, gone: true }); return; }
+  s.seen = true;
+  const mem = tree.reduce((a, x) => a + x.rss, 0), cpuSec = tree.reduce((a, x) => a + x.cpu, 0);
+  // `times` has whole seconds: average over the last few samples so the chart isn't a comb of 0 / 100%
+  s.cpuHist = (s.cpuHist || []).concat([{ at: now, cpu: cpuSec }]).filter((x) => now - x.at <= 5000);
+  const first = s.cpuHist[0];
+  const cpu = now - first.at > 0 ? Math.min(100, ((cpuSec - first.cpu) * 1000 / (now - first.at)) / s.ncpu * 100) : 0;
+  const sample = { id: s.id, t: now - s.start, cpu: Math.round(cpu * 10) / 10, mem, procs: tree.length, names: [...new Set(tree.map((x) => x.name))].slice(0, 6), remote: true };
+  s.samples.push(sample);
+  send('diag:sample', sample);
+}
+
 // a pid and everything started from it
 function subtree(table, root, { includeRoot = true } = {}) {
   const out = new Set();
@@ -193,6 +234,7 @@ async function tick(s) {
   s.busy = true;
   try {
     if (s.containers) { await tickContainers(s); return; }
+    if (s.remote) { await tickRemote(s); return; }
     let wanted = null;
     const table = await tableFor((t) => (wanted = pidsFor(s, t)));
     if (s.stopped) return;
@@ -223,7 +265,8 @@ async function tick(s) {
 function start(opts, owner) {
   const id = nextId++;
   const s = { id, owner, start: Date.now(), lastAt: 0, lastCpu: new Map(), samples: [], interval: opts.interval || (process.platform === 'win32' ? 1000 : 500) };
-  if (opts.containers && opts.containers.length) { s.containers = opts.containers.map(String); s.docker = opts.docker || 'docker'; s.interval = Math.max(s.interval, 1000); }
+  if (opts.remote) { s.remote = opts.remote; s.pid = opts.pid ? +opts.pid : null; s.dapId = opts.dapId != null ? opts.dapId : null; s.interval = Math.max(s.interval, 1000); }
+  else if (opts.containers && opts.containers.length) { s.containers = opts.containers.map(String); s.docker = opts.docker || 'docker'; s.interval = Math.max(s.interval, 1000); }
   else if (opts.pid) s.pid = +opts.pid;
   else if (opts.procId != null) { s.pid = procPid(opts.procId); if (!s.pid) return { error: 'The program is not running.' }; }
   else if (opts.dapId != null) {
@@ -252,7 +295,7 @@ function setPid(id, pid) { const s = sessions.get(id); if (s && s.containers) re
 function pidsOf(id) { const s = sessions.get(id); return s ? (s.lastPids || (s.pid ? [s.pid] : [])) : []; }
 
 module.exports = {
-  pidsOf, parseDockerSize, parseDockerStats, dockerStats,
+  pidsOf, parseDockerSize, parseDockerStats, dockerStats, parsePsTimes, psSubtree,
   parseProcStat, parsePs, parsePsTime, parseWinRows, subtree, linuxTable, psTable, WinSampler, PS_SCRIPT, start, stop, setPid,
   _setSend(fn) { send = fn; },
   register({ ipcMain, send: s, ownerId: o, procPid: pp }) {

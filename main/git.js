@@ -6,8 +6,7 @@ const { execFile } = require('child_process');
 const remote = require('./remote');
 function git(cwd, args, opts = {}) {
   if (remote.isRemote(cwd)) {
-    if (opts.input != null) return Promise.resolve({ ok: false, code: 1, stdout: '', stderr: 'Not available for remote folders' });
-    return remote.runCapture(cwd, `git ${args.map(remote.shq).join(' ')}`, { GIT_TERMINAL_PROMPT: '0', LANG: 'en_US.UTF-8' })
+    return remote.runCapture(cwd, `git ${args.map(remote.shq).join(' ')}`, { GIT_TERMINAL_PROMPT: '0', LANG: 'en_US.UTF-8' }, opts.input != null ? opts.input : null)
       .then((r) => ({ ...r, stderr: r.code === 127 ? 'git is not installed on the remote machine' : r.stderr }), (e) => ({ ok: false, code: -1, stdout: '', stderr: e.message }));
   }
   return new Promise((resolve) => {
@@ -96,10 +95,12 @@ module.exports = {
     });
     // partial staging: write the chosen text as the file's index entry (stage / unstage selected lines)
     ipcMain.handle('git:setIndex', async (_e, root, file, text) => {
-      if (remote.isRemote(root)) return { ok: false, stderr: 'Staging selected lines is not available for remote folders yet' };
       const ls = await git(root, ['ls-files', '-s', '--', file]);
       const mode = (ls.stdout.match(/^(\d{6}) /) || [])[1] || '100644';
-      const hash = await new Promise((resolve) => {
+      // a remote folder: hash-object runs there with the text on its stdin
+      const hash = remote.isRemote(root)
+        ? await git(root, ['hash-object', '-w', '--stdin', '--path', file], { input: text }).then((r) => (r.ok ? { sha: r.stdout.trim() } : { error: r.stderr || 'hash-object failed' }))
+        : await new Promise((resolve) => {
         const p = require('child_process').execFile('git', ['hash-object', '-w', '--stdin', '--path', file], { cwd: root, windowsHide: true }, (err, stdout, stderr) => resolve(err ? { error: stderr || err.message } : { sha: stdout.trim() }));
         p.stdin.end(text);
       });
