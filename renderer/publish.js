@@ -200,8 +200,8 @@ async function pubRunContainer(p) {
   const r = await api.cpub.publish({ key: p.file, csproj: PUB.project, mode: p.ctrMode, registry: p.registry, repository: p.repository, tags: p.tags, user: p.user, baseImage: p.ctrMode === 'sdk' ? p.baseImage : '', configuration: p.configuration, framework: p.framework, runtime: p.runtime, dockerPath: state.settings.dockerPath || 'docker' });
   PUB.deploying = null;
   if (r.error) { log(`====== Publish failed: ${r.error} ======\n`, 'stderr'); status('Publish failed'); bus.emit('published', { code: 1, error: r.error }); return { code: 1, error: r.error }; }
-  log(`====== ${r.pushed ? 'Pushed' : 'Image built in the local Docker'}: ${r.refs.join(', ')}${r.digest ? ` (${r.digest.slice(0, 19)}…)` : ''} (${(r.ms / 1000).toFixed(1)} s) ======\n`, 'info');
   if (!r.pushed) log(`Run it: docker run --rm -p 8080:8080 ${r.refs[0]}\n`, 'info');
+  log(`====== ${r.pushed ? 'Pushed' : 'Image built in the local Docker'}: ${r.refs.join(', ')}${r.digest ? ` (${r.digest.slice(0, 19)}…)` : ''} (${(r.ms / 1000).toFixed(1)} s) ======\n`, 'info');
   status(`${r.pushed ? 'Pushed' : 'Built'} ${r.refs[0]}`);
   bus.emit('published', { code: 0, container: true, refs: r.refs, pushed: r.pushed });
   return { code: 0, refs: r.refs, pushed: r.pushed };

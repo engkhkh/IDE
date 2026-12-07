@@ -1,0 +1,409 @@
+// Nova IDE - Remote development over SSH (Visual Studio: "Connect to a remote system"; VS Code: Remote - SSH).
+// A remote folder is an ordinary path in the renderer, spelled ssh://user@host:port/absolute/path. The main
+// process routes those paths here:
+// - files: SFTP (read, write, list, create, rename, delete)
+// - build / run: `exec` on the remote machine (in its own process group, so Stop ends the program), with
+//   ssh:// paths in the command turned into remote paths and remote paths in the output turned back
+// - terminal: a remote login shell in a pty
+// - Find in Files: grep on the remote machine; project detection: find
+// Host keys are checked: an unknown host's SHA256 fingerprint must be confirmed once (kept in
+// userData/ssh-known-hosts.json), a changed key is refused. Authentication: ssh-agent, a private key
+// (~/.ssh/id_ed25519, id_ecdsa, id_rsa or the one given; passphrase), a password (kept encrypted if asked).
+// Uses the ssh2 package (pure JavaScript).
+'use strict';
+
+const path = require('path');
+const os = require('os');
+const fsp = require('fs/promises');
+const crypto = require('crypto');
+
+let ssh2 = null;
+try { ssh2 = require('ssh2'); } catch { /* reported on connect */ }
+
+const URI_RE = /^ssh:\/\/(?:([^@/\s]+)@)?(\[[^\]]+\]|[^:/\s]+)(?::(\d+))?(\/.*)?$/;
+function isRemote(p) { return typeof p === 'string' && p.startsWith('ssh://'); }
+// ssh://kh@box:2222/home/kh/app -> { user: 'kh', host: 'box', port: 2222, path: '/home/kh/app', key: 'kh@box:2222', prefix: 'ssh://kh@box:2222' }
+function parseUri(uri) {
+  const m = URI_RE.exec(String(uri || ''));
+  if (!m) return null;
+  const user = m[1] ? decodeURIComponent(m[1]) : '';
+  const host = m[2].replace(/^\[|\]$/g, '');
+  const port = +(m[3] || 22);
+  const p = m[4] ? m[4].replace(/\/+$/, '') || '/' : '/';
+  const hostPart = host.includes(':') ? `[${host}]` : host;
+  const key = `${user}@${hostPart}:${port}`;
+  return { user, host, port, path: p, key, prefix: `ssh://${encodeURIComponent(user)}@${hostPart}:${port}` };
+}
+function makeUri({ user, host, port = 22 }, p = '/') {
+  const hostPart = String(host).includes(':') ? `[${host}]` : host;
+  return `ssh://${encodeURIComponent(user)}@${hostPart}:${port}${p.startsWith('/') ? p : `/${p}`}`.replace(/(.)\/+$/, '$1');
+}
+const rjoin = (dir, name) => (dir.endsWith('/') ? dir + name : `${dir}/${name}`);
+const rdir = (p) => { const i = p.lastIndexOf('/'); return i <= 0 ? '/' : p.slice(0, i); };
+// a single-quoted shell word
+const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+
+// ~/.ssh/config: Host entries (no wildcards) with HostName, User, Port, IdentityFile
+function parseSshConfig(text) {
+  const hosts = [];
+  let cur = null;
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.replace(/#.*$/, '').trim();
+    if (!line) continue;
+    const m = /^([^\s=]+)\s*(?:=\s*|\s+)(.+)$/.exec(line);
+    if (!m) continue;
+    const k = m[1].toLowerCase(), v = m[2].trim().replace(/^"|"$/g, '');
+    if (k === 'host') { cur = null; for (const name of v.split(/\s+/)) if (!/[*?!]/.test(name)) { cur = cur || { names: [] }; cur.names.push(name); } if (cur) { cur.alias = cur.names[0]; hosts.push(cur); } continue; }
+    if (k === 'match') { cur = null; continue; }
+    if (!cur) continue;
+    if (k === 'hostname') cur.host = v;
+    else if (k === 'user') cur.user = v;
+    else if (k === 'port') cur.port = +v;
+    else if (k === 'identityfile' && !cur.identityFile) cur.identityFile = v.replace(/^~(?=$|[\\/])/, os.homedir());
+  }
+  return hosts.map((h) => ({ alias: h.alias, host: h.host || h.alias, user: h.user || '', port: h.port || 22, identityFile: h.identityFile || '' }));
+}
+function fingerprint(keyBuf) { return `SHA256:${crypto.createHash('sha256').update(keyBuf).digest('base64').replace(/=+$/, '')}`; }
+
+// ---------------- state ----------------
+let dataDir = null, safe = null;
+const conns = new Map(); // key -> { client, sftp, cfg, home, closed }
+let onClosed = () => {};
+const knownFile = () => path.join(dataDir || os.tmpdir(), 'ssh-known-hosts.json');
+const hostsFile = () => path.join(dataDir || os.tmpdir(), 'ssh-hosts.json');
+const secretsFile = () => path.join(dataDir || os.tmpdir(), 'ssh-secrets.json');
+async function readJson(f, d) { try { return JSON.parse(await fsp.readFile(f, 'utf8')); } catch { return d; } }
+async function writeJson(f, v) { await fsp.mkdir(path.dirname(f), { recursive: true }); await fsp.writeFile(f, JSON.stringify(v, null, 2)); }
+const hostId = (host, port) => `${String(host).includes(':') ? `[${host}]` : host}:${port}`;
+async function trustHost(host, port, fp) { const k = await readJson(knownFile(), {}); k[hostId(host, port)] = fp; await writeJson(knownFile(), k); return true; }
+async function knownKey(host, port) { return (await readJson(knownFile(), {}))[hostId(host, port)] || null; }
+async function savePassword(key, pw) {
+  const s = await readJson(secretsFile(), {});
+  if (pw == null || pw === '') delete s[key];
+  else s[key] = safe && safe.isEncryptionAvailable() ? { enc: safe.encryptString(pw).toString('base64') } : { b64: Buffer.from(pw).toString('base64') };
+  await writeJson(secretsFile(), s);
+}
+async function savedPassword(key) {
+  const v = (await readJson(secretsFile(), {}))[key];
+  if (!v) return null;
+  try { return v.enc ? safe.decryptString(Buffer.from(v.enc, 'base64')) : Buffer.from(v.b64, 'base64').toString('utf8'); } catch { return null; }
+}
+const sessionPasswords = new Map();
+
+async function defaultKeys() {
+  const out = [];
+  for (const n of ['id_ed25519', 'id_ecdsa', 'id_rsa']) { const f = path.join(os.homedir(), '.ssh', n); try { await fsp.access(f); out.push(f); } catch {} }
+  return out;
+}
+function agentPath() {
+  if (process.env.SSH_AUTH_SOCK) return process.env.SSH_AUTH_SOCK;
+  if (process.platform === 'win32') return '\\\\.\\pipe\\openssh-ssh-agent';
+  return null;
+}
+
+// connect: { host, port, user, password, savePassword, identityFile, passphrase, useAgent }
+// -> { ok, key, home } | { needsHostKey: { fingerprint } } | { hostKeyChanged: { expected, got } } | { authFailed } | { error }
+async function connect(cfg) {
+  if (!ssh2) return { error: 'The ssh2 package is missing (npm install)' };
+  const host = String(cfg.host || '').trim(), port = +(cfg.port || 22), user = String(cfg.user || '').trim() || os.userInfo().username;
+  if (!host) return { error: 'Give a host name' };
+  const key = `${user}@${host.includes(':') ? `[${host}]` : host}:${port}`;
+  const live = conns.get(key);
+  if (live && !live.closed) return { ok: true, key, home: live.home, prefix: makeUri({ user, host, port }, '/').replace(/\/$/, '') };
+  const expected = await knownKey(host, port);
+  let password = cfg.password || sessionPasswords.get(key) || await savedPassword(key);
+  const keys = [];
+  for (const f of cfg.identityFile ? [cfg.identityFile.replace(/^~(?=$|[\\/])/, os.homedir())] : await defaultKeys()) {
+    let data;
+    try { data = await fsp.readFile(f); } catch (e) { if (cfg.identityFile) return { error: `Can't read the key ${f}: ${e.message}` }; continue; }
+    // check the key (and its passphrase) before connecting: ssh2 would only fail the sign-in quietly
+    const parsed = ssh2.utils.parseKey(data, cfg.passphrase || undefined);
+    if (parsed instanceof Error) {
+      if (!cfg.identityFile) continue; // a default key we can't use: try the others
+      if (/encrypted|passphrase/i.test(parsed.message)) return { needsPassphrase: true, error: `The key ${path.basename(f)} needs its passphrase${cfg.passphrase ? ' (the one given is wrong)' : ''}` };
+      return { error: `${path.basename(f)} is not a private key Nova can use: ${parsed.message}` };
+    }
+    keys.push({ file: f, data });
+  }
+  const agent = cfg.useAgent === false ? null : agentPath();
+  let hostProblem = null;
+  const client = new ssh2.Client();
+  const result = await new Promise((resolve) => {
+    let done = false;
+    const finish = (r) => { if (!done) { done = true; resolve(r); } };
+    // methods to try in order: agent, each key, password, keyboard-interactive (the same password)
+    const methods = [...(agent ? ['agent'] : []), ...keys.map((k, i) => `key:${i}`), ...(password ? ['password', 'keyboard-interactive'] : [])];
+    client.on('ready', () => finish({ ok: true }));
+    client.on('error', (e) => {
+      if (hostProblem) return finish(hostProblem);
+      if (/All configured authentication methods failed/i.test(e.message)) return finish({ authFailed: true, error: password ? 'The server refused the password / key' : 'The server needs a password or a key it knows' });
+      finish({ error: e.code === 'ECONNREFUSED' ? `Nothing listens on ${host}:${port} (is the SSH server running?)` : e.code === 'ENOTFOUND' ? `Unknown host ${host}` : e.level === 'client-timeout' || e.code === 'ETIMEDOUT' ? `${host}:${port} did not answer` : e.message });
+    });
+    client.on('close', () => finish(hostProblem || { error: 'The connection closed' }));
+    client.on('keyboard-interactive', (_n, _i, _l, prompts, reply) => reply(prompts.map(() => password || '')));
+    try {
+      client.connect({
+        host, port, username: user, readyTimeout: 20000, keepaliveInterval: 15000,
+        hostVerifier: (keyBuf) => {
+          const fp = fingerprint(keyBuf);
+          if (!expected) { hostProblem = { needsHostKey: { fingerprint: fp, host, port } }; return false; }
+          if (expected !== fp) { hostProblem = { hostKeyChanged: { expected, got: fp, host, port } }; return false; }
+          return true;
+        },
+        authHandler: (left, partial, next) => {
+          const m = methods.shift();
+          if (!m) return next(false);
+          if (m === 'agent') return next({ type: 'agent', username: user, agent });
+          if (m.startsWith('key:')) { const k = keys[+m.slice(4)]; return next({ type: 'publickey', username: user, key: k.data, passphrase: cfg.passphrase || undefined }); }
+          if (m === 'password') return next({ type: 'password', username: user, password });
+          return next({ type: 'keyboard-interactive', username: user, prompt: (_n, _i, _l, prompts, reply) => reply(prompts.map(() => password || '')) });
+        }
+      });
+    } catch (e) { finish({ error: /passphrase|Encrypted private/i.test(e.message) ? `The key needs its passphrase${cfg.passphrase ? ' (the one given is wrong)' : ''}` : e.message }); }
+  });
+  if (!result.ok) { try { client.end(); } catch {} return result; }
+  const sftp = await new Promise((resolve) => client.sftp((e, s) => resolve(e ? null : s)));
+  if (!sftp) { client.end(); return { error: 'The server has no SFTP subsystem (Subsystem sftp in sshd_config)' }; }
+  const home = await new Promise((resolve) => sftp.realpath('.', (e, p) => resolve(e ? '/' : p)));
+  const c = { client, sftp, cfg: { host, port, user }, home, closed: false };
+  conns.set(key, c);
+  client.on('close', () => { c.closed = true; if (conns.get(key) === c) conns.delete(key); onClosed(key); });
+  if (password) { sessionPasswords.set(key, password); if (cfg.savePassword) await savePassword(key, password); }
+  if (cfg.savePassword === false) await savePassword(key, null);
+  // remember how to reach it (no secrets) for reopening the folder later
+  const hosts = await readJson(hostsFile(), {});
+  hosts[key] = { host, port, user, identityFile: cfg.identityFile || '', last: Date.now() };
+  await writeJson(hostsFile(), hosts);
+  return { ok: true, key, home, prefix: makeUri({ user, host, port }, '/').replace(/\/$/, '') };
+}
+// reconnect with what was used last time (reopening a recent remote folder, restoring a session)
+async function ensure(uri) {
+  const u = parseUri(uri);
+  if (!u) return { error: `Not a remote path: ${uri}` };
+  const live = conns.get(u.key);
+  if (live && !live.closed) return { ok: true, key: u.key, home: live.home };
+  const saved = (await readJson(hostsFile(), {}))[u.key] || {};
+  return connect({ host: u.host, port: u.port, user: u.user, identityFile: saved.identityFile || '' });
+}
+function disconnect(key) { const c = conns.get(key); if (c) { try { c.client.end(); } catch {} conns.delete(key); } return true; }
+async function hosts() {
+  const cfg = parseSshConfig(await fsp.readFile(path.join(os.homedir(), '.ssh', 'config'), 'utf8').catch(() => ''));
+  const saved = Object.values(await readJson(hostsFile(), {})).sort((a, b) => (b.last || 0) - (a.last || 0));
+  return { config: cfg, recent: saved, connected: [...conns.keys()] };
+}
+
+function conn(uri) {
+  const u = parseUri(uri);
+  if (!u) throw new Error(`Not a remote path: ${uri}`);
+  const c = conns.get(u.key);
+  if (!c || c.closed) { const e = new Error(`Not connected to ${u.host} (reopen the folder to reconnect)`); e.code = 'ENOTCONN'; throw e; }
+  return { c, u };
+}
+const sftpCall = (sftp, fn, ...args) => new Promise((resolve, reject) => sftp[fn](...args, (e, r) => (e ? reject(Object.assign(new Error(`${e.message}: ${args[0]}`), { code: e.code === 2 ? 'ENOENT' : e.code === 3 ? 'EACCES' : e.code })) : resolve(r))));
+
+// ---------------- files ----------------
+const S_IFMT = 0o170000, S_IFDIR = 0o040000, S_IFLNK = 0o120000;
+async function readDir(uri) {
+  const { c, u } = conn(uri);
+  const list = await sftpCall(c.sftp, 'readdir', u.path);
+  const out = [];
+  for (const e of list) {
+    if (e.filename === '.' || e.filename === '..' || e.filename === '.git') continue;
+    let isDir = (e.attrs.mode & S_IFMT) === S_IFDIR;
+    if ((e.attrs.mode & S_IFMT) === S_IFLNK) { try { isDir = ((await sftpCall(c.sftp, 'stat', rjoin(u.path, e.filename))).mode & S_IFMT) === S_IFDIR; } catch {} }
+    out.push({ name: e.filename, path: `${u.prefix}${rjoin(u.path, e.filename)}`, isDir });
+  }
+  return out.sort((a, b) => (a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1));
+}
+async function readFile(uri) { const { c, u } = conn(uri); return (await sftpCall(c.sftp, 'readFile', u.path)).toString('utf8'); }
+async function mkdirp(sftp, p) {
+  if (p === '/' || !p) return;
+  try { const st = await sftpCall(sftp, 'stat', p); if ((st.mode & S_IFMT) === S_IFDIR) return; } catch {}
+  await mkdirp(sftp, rdir(p));
+  try { await sftpCall(sftp, 'mkdir', p); } catch (e) { try { await sftpCall(sftp, 'stat', p); } catch { throw e; } }
+}
+async function writeFile(uri, content) { const { c, u } = conn(uri); await mkdirp(c.sftp, rdir(u.path)); await sftpCall(c.sftp, 'writeFile', u.path, Buffer.from(String(content), 'utf8')); }
+async function createFile(uri) {
+  const { c, u } = conn(uri);
+  const h = await sftpCall(c.sftp, 'open', u.path, 'wx');
+  await sftpCall(c.sftp, 'close', h);
+  return uri;
+}
+async function createDir(uri) { const { c, u } = conn(uri); await mkdirp(c.sftp, u.path); return uri; }
+async function rename(from, to) {
+  const { c, u } = conn(from);
+  const t = parseUri(to);
+  if (!t || t.key !== u.key) throw new Error('Moving between machines is not supported');
+  await sftpCall(c.sftp, 'rename', u.path, t.path);
+}
+async function stat(uri) { const { c, u } = conn(uri); const st = await sftpCall(c.sftp, 'stat', u.path); return { size: st.size, mtimeMs: st.mtime * 1000, isDir: (st.mode & S_IFMT) === S_IFDIR }; }
+function execOnce(c, command, timeoutMs = 120000) {
+  return new Promise((resolve) => {
+    c.client.exec(command, (e, ch) => {
+      if (e) return resolve({ code: -1, out: '', err: e.message });
+      let out = '', err = '';
+      const t = setTimeout(() => { try { ch.close(); } catch {} }, timeoutMs);
+      ch.on('data', (d) => { out += d; });
+      ch.stderr.on('data', (d) => { err += d; });
+      ch.on('close', (code) => { clearTimeout(t); resolve({ code: code == null ? -1 : code, out, err }); });
+    });
+  });
+}
+// delete (no recycle bin on the remote machine: the renderer asks first)
+async function remove(uri) {
+  const { c, u } = conn(uri);
+  if (u.path === '/' || u.path === c.home) throw new Error(`Refusing to delete ${u.path}`);
+  const r = await execOnce(c, `rm -rf -- ${shq(u.path)}`);
+  if (r.code !== 0) throw new Error(r.err.trim() || `rm failed (${r.code})`);
+}
+
+// ---------------- commands ----------------
+// remote paths in command lines: ssh://user@host:port/x -> /x (any connection)
+function toRemotePaths(text) { return String(text).replace(/ssh:\/\/[^@/\s"']*@(?:\[[^\]]+\]|[^:/\s"']+)(?::\d+)?(?=\/)/g, ''); }
+// remote paths in output under the opened folder -> ssh:// paths (so build errors are clickable)
+function toUriPaths(text, u, root) {
+  if (!root || root === '/') return text;
+  const re = new RegExp(`(^|[\\s'"(=:\\[])(${root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?=[/\\s'":(]|$)`, 'gm');
+  return String(text).replace(re, (m, pre, p) => `${pre}${u.prefix}${p}`);
+}
+// run: the command runs in a login shell in its own process group; "@@NOVAPID <pid>" comes first on stdout
+function wrapCommand(cwdPath, command) {
+  const inner = `echo "@@NOVAPID $$"; cd ${shq(cwdPath)} && exec "\${SHELL:-/bin/sh}" -lc ${shq(command)}`;
+  // setsid -w: a new process group (Stop ends the whole program) and the program's own exit code (plain setsid forks
+  // when it already leads a group and its parent returns 0 at once); without util-linux's -w, no group of its own
+  return `if setsid -w true >/dev/null 2>&1; then exec setsid -w sh -c ${shq(inner)}; else exec sh -c ${shq(inner)}; fi`;
+}
+const runs = new Map(); // id -> { c, pid, ch }
+function run(id, { command, cwd, env }, onData, onExit, root) {
+  let c, u;
+  try { ({ c, u } = conn(cwd)); } catch (e) { setImmediate(() => { onData(`\n${e.message}\n`, 'stderr'); onExit(-1); }); return; }
+  const envPrefix = Object.entries(env || {}).filter(([k]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k)).map(([k, v]) => `export ${k}=${shq(v)}; `).join('');
+  const rootPath = root && parseUri(root) && parseUri(root).key === u.key ? parseUri(root).path : u.path;
+  const cmd = wrapCommand(u.path, `${envPrefix}${toRemotePaths(command)}`);
+  c.client.exec(cmd, (e, ch) => {
+    if (e) { onData(`\n${e.message}\n`, 'stderr'); onExit(-1); return; }
+    const r = { c, pid: null, ch };
+    runs.set(id, r);
+    let first = '';
+    ch.on('data', (d) => {
+      let s = String(d);
+      if (r.pid == null) {
+        first += s;
+        const m = /^@@NOVAPID (\d+)\r?\n/.exec(first);
+        if (!m) { if (first.length < 200 && !first.includes('\n')) return; s = first; r.pid = 0; }
+        else { r.pid = +m[1]; s = first.slice(m[0].length); }
+        if (!s) return;
+      }
+      onData(toUriPaths(s, u, rootPath), 'stdout');
+    });
+    ch.stderr.on('data', (d) => onData(toUriPaths(String(d), u, rootPath), 'stderr'));
+    // exit status, or 128 + the signal's number when the program was ended by one (Stop: SIGTERM -> 143)
+    let status = null;
+    const SIG = { HUP: 1, INT: 2, QUIT: 3, KILL: 9, TERM: 15 };
+    ch.on('exit', (code, signal) => { status = code != null ? code : 128 + (SIG[String(signal || '').replace(/^SIG/, '')] || 15); });
+    ch.on('close', () => { runs.delete(id); onExit(status == null ? -1 : status); });
+  });
+}
+function killRun(id) {
+  const r = runs.get(id);
+  if (!r) return false;
+  if (r.pid) execOnce(r.c, `kill -TERM -- -${r.pid} 2>/dev/null || kill -TERM ${r.pid}`, 10000);
+  else try { r.ch.close(); } catch {}
+  return true;
+}
+
+// run a command to the end and collect its output (dotnet sln add, dotnet add package, ...)
+async function runCapture(cwdUri, command, env = {}) {
+  const { c, u } = conn(cwdUri);
+  const envPrefix = Object.entries(env).filter(([k]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k)).map(([k, v]) => `export ${k}=${shq(v)}; `).join('');
+  const r = await execOnce(c, `cd ${shq(u.path)} && exec "\${SHELL:-/bin/sh}" -lc ${shq(envPrefix + toRemotePaths(command))}`, 600000);
+  return { ok: r.code === 0, code: r.code, stdout: toUriPaths(r.out, u, u.path), stderr: toUriPaths(r.err, u, u.path) };
+}
+
+// ---------------- terminal ----------------
+function shell(uri, { cols = 80, rows = 24 }, onData, onExit) {
+  const { c, u } = conn(uri);
+  return new Promise((resolve, reject) => {
+    c.client.exec(`cd ${shq(u.path)} 2>/dev/null; exec "\${SHELL:-/bin/sh}" -l`, { pty: { term: 'xterm-256color', cols, rows } }, (e, ch) => {
+      if (e) return reject(e);
+      ch.on('data', (d) => onData(String(d)));
+      ch.stderr.on('data', (d) => onData(String(d)));
+      ch.on('close', (code) => onExit(code == null ? 0 : code));
+      resolve({ write: (d) => ch.write(d), resize: (cl, rw) => { try { ch.setWindow(rw, cl, 0, 0); } catch {} }, kill: () => { try { ch.close(); } catch {} }, host: c.cfg.host });
+    });
+  });
+}
+
+// ---------------- search / project detection ----------------
+const SKIP = ['node_modules', '.git', 'bin', 'obj', 'dist', 'out', '.vs', '.idea', '__pycache__', '.venv', 'venv', 'build', '.dart_tool'];
+const TEXT_GLOBS = ['*.cs', '*.csproj', '*.fs', '*.vb', '*.sln', '*.js', '*.mjs', '*.cjs', '*.ts', '*.tsx', '*.jsx', '*.json', '*.md', '*.txt', '*.py', '*.html', '*.css', '*.scss', '*.xml', '*.yml', '*.yaml', '*.sh', '*.go', '*.rs', '*.java', '*.kt', '*.c', '*.h', '*.cpp', '*.hpp', '*.razor', '*.cshtml', '*.props', '*.targets', '*.config', '*.http', '*.sql', '*.toml', '*.ini', '*.dart', '*.php', '*.rb', 'Dockerfile', '*.resx', '*.xaml'];
+async function search(rootUri, query, opts = {}, makeRegex) {
+  const { c, u } = conn(rootUri);
+  const limit = opts.limit || 1000;
+  const masks = String(opts.include || '').split(/[;,]/).map((x) => x.trim()).filter(Boolean);
+  // regular expressions are JavaScript's: grep -P (Perl syntax: (?:...), lazy *?, \d) is the closest; -E where grep has no -P
+  const cmd = (mode) => ['grep', '-rnI', '--color=never', opts.caseSensitive ? '' : '-i', opts.wholeWord ? '-w' : '', mode,
+    ...SKIP.map((d) => `--exclude-dir=${shq(d)}`), ...(masks.length ? masks : TEXT_GLOBS).map((g) => `--include=${shq(g)}`), '-e', shq(query), '--', shq(u.path)].filter(Boolean).join(' ');
+  let r = await execOnce(c, `${cmd(opts.regex ? '-P' : '-F')} | head -n ${limit * 2}`, 120000);
+  if (opts.regex && !r.out && /-P|perl|PCRE|invalid option|unrecognized option/i.test(r.err)) r = await execOnce(c, `${cmd('-E')} 2>/dev/null | head -n ${limit * 2}`, 120000);
+  let re = null;
+  try { re = makeRegex(query, opts); } catch {}
+  const out = [];
+  for (const line of r.out.split('\n')) {
+    const m = /^(.*?):(\d+):(.*)$/.exec(line);
+    if (!m || out.length >= limit) continue;
+    let col = 1, len = query.length, groups;
+    if (re) { re.lastIndex = 0; const mm = re.exec(m[3]); if (!mm) continue; col = mm.index + 1; len = mm[0].length; if (opts.groups) groups = [...mm]; }
+    out.push({ file: `${u.prefix}${m[1]}`, line: +m[2], col, len, text: m[3].trim().slice(0, 200), groups });
+  }
+  return out;
+}
+async function findFiles(rootUri, patterns, depth) {
+  const { c, u } = conn(rootUri);
+  const prune = SKIP.map((d) => `-name ${shq(d)}`).join(' -o ');
+  const names = patterns.map((p) => `-name ${shq(p)}`).join(' -o ');
+  const r = await execOnce(c, `find ${shq(u.path)} -maxdepth ${depth + 1} \\( ${prune} \\) -prune -o -type f \\( ${names} \\) -print 2>/dev/null | head -n 500`, 60000);
+  return r.out.split('\n').filter(Boolean).sort().map((p) => `${u.prefix}${p}`);
+}
+// every file (Quick Open, Ctrl+P)
+async function listAll(rootUri, limit = 20000) {
+  const { c, u } = conn(rootUri);
+  const prune = SKIP.map((d) => `-name ${shq(d)}`).join(' -o ');
+  const r = await execOnce(c, `find ${shq(u.path)} \\( ${prune} \\) -prune -o -type f -print 2>/dev/null | head -n ${limit}`, 120000);
+  return r.out.split('\n').filter(Boolean).sort().map((p) => `${u.prefix}${p}`);
+}
+async function detect(rootUri) {
+  const slns = await findFiles(rootUri, ['*.sln'], 0);
+  const projs = await findFiles(rootUri, ['*.csproj', '*.fsproj', '*.vbproj'], 3);
+  if (slns.length || projs.length) {
+    let startup = projs[0] || null;
+    for (const p of projs) { try { if (/<OutputType>\s*(Exe|WinExe)\s*<\/OutputType>/i.test(await readFile(p))) { startup = p; break; } } catch {} }
+    return { type: 'dotnet', label: '.NET', solution: slns[0] || null, projects: projs, startup, remote: true };
+  }
+  const has = async (n) => { try { await stat(`${rootUri.replace(/\/$/, '')}/${n}`); return true; } catch { return false; } };
+  if (await has('package.json')) {
+    let scripts = {};
+    try { scripts = JSON.parse(await readFile(`${rootUri.replace(/\/$/, '')}/package.json`)).scripts || {}; } catch {}
+    return { type: 'node', label: 'Node.js', scripts, remote: true };
+  }
+  if ((await findFiles(rootUri, ['*.py'], 0)).length) return { type: 'python', label: 'Python', remote: true };
+  return { type: 'folder', label: 'Folder', remote: true };
+}
+
+module.exports = {
+  isRemote, parseUri, makeUri, parseSshConfig, fingerprint, toRemotePaths, toUriPaths, wrapCommand, shq,
+  connect, ensure, disconnect, hosts, trustHost, knownKey,
+  readDir, readFile, writeFile, createFile, createDir, rename, stat, remove, run, killRun, runCapture, shell, search, detect, findFiles, listAll,
+  init({ dir, safeStorage } = {}) { dataDir = dir || null; safe = safeStorage || null; },
+  register({ ipcMain, broadcast, app }) {
+    try { module.exports.init({ dir: app.getPath('userData'), safeStorage: require('electron').safeStorage }); } catch { /* unit tests */ }
+    onClosed = (key) => broadcast('remote:closed', { key });
+    ipcMain.handle('remote:connect', (_e, cfg) => connect(cfg || {}).catch((e) => ({ error: e.message })));
+    ipcMain.handle('remote:ensure', (_e, uri) => ensure(uri).catch((e) => ({ error: e.message })));
+    ipcMain.handle('remote:trustHost', (_e, host, port, fp) => trustHost(host, port, fp));
+    ipcMain.handle('remote:disconnect', (_e, key) => disconnect(key));
+    ipcMain.handle('remote:hosts', () => hosts());
+    ipcMain.handle('remote:forgetPassword', (_e, key) => { sessionPasswords.delete(key); return savePassword(key, null).then(() => true); });
+  },
+  dispose() { for (const k of [...conns.keys()]) disconnect(k); }
+};

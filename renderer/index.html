@@ -400,6 +400,7 @@
   <footer id="status">
     <span id="stMsg">Ready</span>
     <span class="tb-spacer"></span>
+    <span id="stRemote" class="clickable hidden" title="Remote folder (click for options)"></span>
     <span id="stPr" class="clickable hidden"></span>
     <span id="stCov" class="clickable hidden" title="Code coverage (click for results)"></span>
     <span id="stHot" class="clickable hidden" title="Hot Reload (click for details)"></span>
@@ -582,6 +583,33 @@
     </div>
   </div>
 
+  <div id="rmDlg" class="modal hidden">
+    <div class="modal-box ms-dlg">
+      <div class="settings-head"><b>Open Remote Folder (SSH)</b><span class="tb-spacer"></span><button id="rmClose">✕</button></div>
+      <div class="dlg-desc">Files, builds, the terminal, Git and Find in Files run on the remote machine. IntelliSense and debugging stay local-only for now.</div>
+      <label class="rf-row">Host <input id="rmHost" list="rmHosts" spellcheck="false" placeholder="server, user@server, or a Host from ~/.ssh/config"><datalist id="rmHosts"></datalist></label>
+      <label class="rf-row">User <input id="rmUser" spellcheck="false"></label>
+      <label class="rf-row">Port <input id="rmPort" type="number" min="1" max="65535" value="22" style="width:90px"></label>
+      <label class="rf-row">Sign in with <select id="rmAuth"><option value="key">SSH key or agent</option><option value="password">Password</option></select></label>
+      <label class="rf-row rm-key">Key file <input id="rmKey" spellcheck="false" placeholder="(default: ~/.ssh/id_ed25519, id_ecdsa, id_rsa, and the agent)"></label>
+      <label class="rf-row rm-key">Passphrase <input id="rmPassphrase" type="password" autocomplete="off" placeholder="(if the key has one)"></label>
+      <label class="rf-row rm-pw hidden">Password <input id="rmPassword" type="password" autocomplete="off"></label>
+      <label class="rm-pw hidden"><input type="checkbox" id="rmSavePw"> Save the password (encrypted)</label>
+      <label class="rf-row">Folder <input id="rmFolder" spellcheck="false" placeholder="(default: your home folder)"></label>
+      <div id="rmBrowse" class="hidden"><div class="dlg-desc" id="rmBrowsePath"></div><select id="rmList" size="8" style="width:100%"></select></div>
+      <div id="rmMsg" class="dlg-desc"></div>
+      <div class="modal-actions"><button id="rmBrowseBtn">Browse...</button><span class="tb-spacer"></span><button id="rmConnect" class="primary">Open</button><button id="rmCancel">Cancel</button></div>
+    </div>
+  </div>
+
+  <div id="rmKeyDlg" class="modal hidden">
+    <div class="modal-box">
+      <div class="settings-head"><b id="rmKeyTitle">Unknown host</b></div>
+      <div id="rmKeyText" class="dlg-desc" style="white-space:pre-wrap"></div>
+      <div class="modal-actions"><span class="tb-spacer"></span><button id="rmKeyTrust" class="primary">Trust and connect</button><button id="rmKeyCancel">Cancel</button></div>
+    </div>
+  </div>
+
   <div id="cmpDlg" class="modal hidden">
     <div class="modal-box ms-dlg">
       <div class="settings-head"><b>Docker Compose Launch Settings</b><span class="tb-spacer"></span><button id="cmpClose">✕</button></div>
@@ -671,6 +699,7 @@
   <script src="aiagent.js"></script>
   <script src="nextedit.js"></script>
   <script src="publish.js"></script>
+  <script src="remote.js"></script>
   <script src="trust.js"></script>
   <script src="extensions.js"></script>
   <script src="app.js"></script>

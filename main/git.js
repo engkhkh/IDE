@@ -2,7 +2,14 @@
 const path = require('path');
 const { execFile } = require('child_process');
 
+// a remote folder (ssh://...): git runs on that machine over the folder's SSH connection (main/remote.js)
+const remote = require('./remote');
 function git(cwd, args, opts = {}) {
+  if (remote.isRemote(cwd)) {
+    if (opts.input != null) return Promise.resolve({ ok: false, code: 1, stdout: '', stderr: 'Not available for remote folders' });
+    return remote.runCapture(cwd, `git ${args.map(remote.shq).join(' ')}`, { GIT_TERMINAL_PROMPT: '0', LANG: 'en_US.UTF-8' })
+      .then((r) => ({ ...r, stderr: r.code === 127 ? 'git is not installed on the remote machine' : r.stderr }), (e) => ({ ok: false, code: -1, stdout: '', stderr: e.message }));
+  }
   return new Promise((resolve) => {
     execFile('git', args, { cwd, maxBuffer: 32 * 1024 * 1024, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LANG: 'en_US.UTF-8' }, ...opts },
       (err, stdout, stderr) => resolve({ ok: !err, code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, stdout: stdout || '', stderr: stderr || (err && err.code === 'ENOENT' ? 'git is not installed or not on PATH' : '') }));
@@ -46,6 +53,7 @@ const LABELS = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', C: 'Copi
 
 async function repoRoot(cwd) {
   const r = await git(cwd, ['rev-parse', '--show-toplevel']);
+  if (r.ok && remote.isRemote(cwd)) { const t = r.stdout.trim(); return t.startsWith('ssh://') ? t : remote.parseUri(cwd).prefix + t; }
   return r.ok ? path.normalize(r.stdout.trim()) : null;
 }
 
@@ -66,7 +74,7 @@ module.exports = {
 
     // Content of a file at HEAD (or the index with ref ':') for the diff view
     ipcMain.handle('git:show', async (_e, root, file, ref = 'HEAD') => {
-      const rel = toPosix(path.relative(root, path.resolve(root, file)));
+      const rel = remote.isRemote(root) ? (file.startsWith(`${root}/`) ? file.slice(root.length + 1) : file) : toPosix(path.relative(root, path.resolve(root, file)));
       const r = await git(root, ['show', `${ref}:${rel}`]);
       return r.ok ? r.stdout : '';
     });
@@ -88,6 +96,7 @@ module.exports = {
     });
     // partial staging: write the chosen text as the file's index entry (stage / unstage selected lines)
     ipcMain.handle('git:setIndex', async (_e, root, file, text) => {
+      if (remote.isRemote(root)) return { ok: false, stderr: 'Staging selected lines is not available for remote folders yet' };
       const ls = await git(root, ['ls-files', '-s', '--', file]);
       const mode = (ls.stdout.match(/^(\d{6}) /) || [])[1] || '100644';
       const hash = await new Promise((resolve) => {

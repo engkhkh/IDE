@@ -119,6 +119,7 @@ const COMMAND_LIST = [
   ['toggleAiCompletions', 'AI: Inline Completions On / Off', ''],
   ['composeDown', 'Docker Compose: Stop (docker compose down)', ''],
   ['composeSettings', 'Docker Compose: Launch Settings...', ''],
+  ['openRemote', 'Remote: Open Folder over SSH...', ''],
   ['containerStopDev', 'Containers: Stop the Development Container', ''],
   ['xliffTranslateAi', 'XLIFF: Translate Untranslated with AI', ''],
   ['xliffViewDesigner', 'XLIFF: Show the Translation Grid', ''],

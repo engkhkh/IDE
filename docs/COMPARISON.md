@@ -42,7 +42,7 @@ Legend: ✅ has it · ◐ partly · ❌ no · **new** = added to Nova in Phase 2
 | **Endpoints Explorer** (list the API's routes, generate .http requests) | ✅ **new in 0.22** | ✅ | ✅ | ❌ |
 | **Docker / container tools, Compose** | ✅ Containers window (0.23), **debugging .NET in a container — "Container (Dockerfile)" profiles, fast mode (0.30)**, **Docker Compose debugging (0.31)**, **several services debugged at once, compose launch settings, container diagnostics (0.32)** | ✅ | ✅ | Ext. |
 | **Database explorer / SQL editor** | ✅ SQLite (0.23), **PostgreSQL and SQL Server (0.27)**, **editing rows (0.28)** | ◐ (SQL Server Object Explorer) | ✅ (DataGrip engine) | Ext. |
-| Remote development (SSH, WSL, containers) | ❌ | ◐ | ✅ (Gateway) | ✅ |
+| Remote development (SSH, WSL, containers) | ◐ **SSH folders (0.34)**: files, build/run, terminal, Git, Find in Files on the remote machine; no remote IntelliSense / debugging yet | ◐ | ✅ (Gateway) | ✅ |
 | Publish (folder, Azure, containers) | ✅ folder profiles (0.26), **Azure App Service zip deploy (0.29)**, **container registry / Docker — .NET SDK or Dockerfile (0.33)**, .pubxml | ✅ | ✅ | Ext. |
 
 ## Source control and collaboration
@@ -69,10 +69,12 @@ Legend: ✅ has it · ◐ partly · ❌ no · **new** = added to Nova in Phase 2
 
 Phase 21 added everything marked **new** above. Each has unit tests and end-to-end checks in the packaged app.
 
-Still missing after 0.33.0:
+Still missing after 0.34.0:
 
-1. **Remote development** (SSH / WSL / containers as the place the code runs) and **Live Share / Code With Me** —
-   both need a server-side component (a remote agent, a relay service) that Nova does not have.
+1. **Remote development**: since 0.34.0 a folder on another machine opens over SSH (files over SFTP; builds, runs, the
+   terminal, Git and Find in Files run there). Still missing: IntelliSense and debugging on the remote machine (they need
+   the language servers / netcoredbg to run there), WSL, dev containers. **Live Share / Code With Me** needs a relay
+   service that Nova does not have.
 2. ~~AI agent mode and inline completions~~ — added in 0.26.0.
 3. ~~Debugging inside containers~~ — added in 0.30.0 (single projects) and 0.31.0 (Docker Compose), with several services
    under the debugger at once since 0.32.0. Publish covers folders, Azure App Service (zip deploy) and container registries (0.33), not Container Apps or Functions;

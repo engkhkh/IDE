@@ -41,6 +41,7 @@ async function newTerminal(cwd, opts = {}) {
   try { fit.fit(); } catch {}
 
   const info = await api.term.create({ cwd: cwd || state.root || undefined, cols: term.cols, rows: term.rows });
+  if (!info || info.error) { term.dispose(); el.remove(); log(`Terminal: ${(info && info.error) || 'could not start'}\n`, 'stderr'); status('The terminal could not start'); return null; }
   // split: the new terminal shares the active one's group and they show side by side
   const group = opts.split && activeTerm ? activeTerm.group : ++termGroupSeq;
   const t = { id: info.id, term, fit, el, group, title: `${baseName(info.shell).replace(/\.exe$/i, '')} ${terminals.length + 1}`, exited: false };

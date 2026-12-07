@@ -18,6 +18,14 @@ function defaultShell(configured) {
 }
 
 function create({ cwd, cols = 80, rows = 24 }, send, owner = 0) {
+  // a remote folder: a login shell on that machine, in a pty over SSH
+  const remote = require('./remote');
+  if (remote.isRemote(cwd)) {
+    const id = nextId++;
+    return remote.shell(cwd, { cols, rows }, (data) => send('term:data', { id, data }), (code) => { terms.delete(id); send('term:exit', { id, code }); })
+      .then((r) => { terms.set(id, { kind: 'ssh', p: r, owner }); return { id, shell: `ssh ${r.host}`, mode: 'ssh' }; })
+      .catch((e) => ({ error: e.message }));
+  }
   return settings.read().then((s) => {
     const id = nextId++;
     const shell = defaultShell(s.terminalShell);
@@ -48,7 +56,7 @@ function create({ cwd, cols = 80, rows = 24 }, send, owner = 0) {
 function write(id, data, send) {
   const t = terms.get(id);
   if (!t) return;
-  if (t.kind === 'pty') return t.p.write(data);
+  if (t.kind === 'pty' || t.kind === 'ssh') return t.p.write(data);
   // Fallback: do simple local line editing + echo
   for (const ch of data) {
     if (ch === '\r') { send('term:data', { id, data: '\r\n' }); t.p.stdin.write(t.line + os.EOL); t.line = ''; }
@@ -62,7 +70,7 @@ function kill(id) {
   const t = terms.get(id);
   if (!t) return;
   try {
-    if (t.kind === 'pty') t.p.kill();
+    if (t.kind === 'pty' || t.kind === 'ssh') t.p.kill();
     else if (process.platform === 'win32') spawn('taskkill', ['/pid', String(t.p.pid), '/T', '/F']);
     else t.p.kill();
   } catch {}
@@ -75,7 +83,7 @@ module.exports = {
     ipcMain.on('term:write', (_e, id, data) => write(id, data, send));
     ipcMain.on('term:resize', (_e, id, cols, rows) => {
       const t = terms.get(id);
-      if (t && t.kind === 'pty' && cols > 0 && rows > 0) { try { t.p.resize(cols, rows); } catch {} }
+      if (t && (t.kind === 'pty' || t.kind === 'ssh') && cols > 0 && rows > 0) { try { t.p.resize(cols, rows); } catch {} }
     });
     ipcMain.handle('term:kill', (_e, id) => kill(id));
   },

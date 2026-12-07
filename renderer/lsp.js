@@ -99,6 +99,7 @@ function capable(model, cap) {
 // ---------------- server lifecycle ----------------
 async function ensureServer(lang, root = state.root) {
   if (!root || !monacoRef) return null;
+  if (String(root).startsWith('ssh://')) return null; // remote folders: the language servers would need to run there
   const existing = LSP.byLang.get(lang);
   if (existing && LSP.servers.has(existing)) return existing;
   const ck = `${lang}|${root}`;

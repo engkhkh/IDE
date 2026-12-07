@@ -129,6 +129,7 @@ const MENU = [
     '-',
     { label: 'New Window', key: 'Ctrl+Alt+Shift+N', cmd: 'newWindow' },
     { label: 'Open Folder in New Window...', cmd: 'openFolderNewWindow' },
+    { label: 'Open Remote Folder (SSH)...', cmd: 'openRemote' },
     { label: 'Close Window', cmd: 'closeWindow' },
     '-',
     { label: 'Save', key: 'Ctrl+S', cmd: 'save' },
@@ -485,20 +486,23 @@ ipc.handle('dialog:saveAs', async (e, defaultPath) => {
   const r = await dialog.showSaveDialog(winOf(e), { defaultPath });
   return r.canceled ? null : r.filePath;
 });
+// ssh://user@host:port/path = a folder on another machine (main/remote.js: SFTP, exec, grep)
+const remote = require('./main/remote');
 ipc.handle('fs:readDir', async (_e, dir) => {
+  if (remote.isRemote(dir)) return remote.readDir(dir);
   const entries = await fs.readdir(dir, { withFileTypes: true });
   return entries
     .filter((d) => d.name !== '.git')
     .map((d) => ({ name: d.name, path: path.join(dir, d.name), isDir: d.isDirectory() }))
     .sort((a, b) => (a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1));
 });
-ipc.handle('fs:readFile', (_e, p) => fs.readFile(p, 'utf8'));
-ipc.handle('fs:writeFile', async (_e, p, content) => { await fs.mkdir(path.dirname(p), { recursive: true }); return fs.writeFile(p, content, 'utf8'); });
-ipc.handle('fs:createFile', async (_e, p) => { await fs.writeFile(p, '', { flag: 'wx' }); return p; });
-ipc.handle('fs:createDir', async (_e, p) => { await fs.mkdir(p, { recursive: true }); return p; });
-ipc.handle('fs:rename', (_e, from, to) => fs.rename(from, to));
-ipc.handle('fs:trash', (_e, p) => shell.trashItem(p));
-ipc.handle('fs:reveal', (_e, p) => shell.showItemInFolder(p));
+ipc.handle('fs:readFile', (_e, p) => (remote.isRemote(p) ? remote.readFile(p) : fs.readFile(p, 'utf8')));
+ipc.handle('fs:writeFile', async (_e, p, content) => { if (remote.isRemote(p)) return remote.writeFile(p, content); await fs.mkdir(path.dirname(p), { recursive: true }); return fs.writeFile(p, content, 'utf8'); });
+ipc.handle('fs:createFile', async (_e, p) => { if (remote.isRemote(p)) return remote.createFile(p); await fs.writeFile(p, '', { flag: 'wx' }); return p; });
+ipc.handle('fs:createDir', async (_e, p) => { if (remote.isRemote(p)) return remote.createDir(p); await fs.mkdir(p, { recursive: true }); return p; });
+ipc.handle('fs:rename', (_e, from, to) => (remote.isRemote(from) ? remote.rename(from, to) : fs.rename(from, to)));
+ipc.handle('fs:trash', (_e, p) => (remote.isRemote(p) ? remote.remove(p) : shell.trashItem(p)));
+ipc.handle('fs:reveal', (_e, p) => (remote.isRemote(p) ? false : shell.showItemInFolder(p)));
 
 // ---------- Project detection ----------
 async function findFiles(root, re, depth = 3, out = []) {
@@ -515,6 +519,7 @@ async function findFiles(root, re, depth = 3, out = []) {
 async function exists(p) { try { await fs.access(p); return true; } catch { return false; } }
 
 ipc.handle('project:detect', async (_e, root) => {
+  if (remote.isRemote(root)) return remote.detect(root).catch((e) => ({ type: 'folder', label: 'Folder', remote: true, error: e.message }));
   const slns = await findFiles(root, /\.sln$/i, 1);
   const projs = await findFiles(root, /\.(csproj|fsproj|vbproj)$/i, 3);
   if (slns.length || projs.length) {
@@ -536,6 +541,7 @@ ipc.handle('project:detect', async (_e, root) => {
 
 // ---------- Find in files ----------
 ipc.handle('search:inFiles', async (_e, root, query, opts = {}) => {
+  if (remote.isRemote(root)) { try { searchRegex(query, opts); } catch (e) { return { error: `Invalid regular expression: ${e.message}` }; } return remote.search(root, query, opts, searchRegex).catch((e) => ({ error: e.message })); }
   const results = [];
   const limit = opts.limit || 1000;
   // plain text, whole word or a regular expression (Find/Replace in Files, Task List)
@@ -580,8 +586,13 @@ function includeMask(mask) {
 }
 
 // ---------- Processes (build / run) ----------
-ipc.handle('proc:run', (_e, { command, cwd, env: extraEnv }) => {
+ipc.handle('proc:run', (_e, { command, cwd, env: extraEnv, root }) => {
   const id = nextProcId++;
+  if (remote.isRemote(cwd)) {
+    // on the remote machine; DOTNET_CLI_UI_LANGUAGE keeps build output parseable there too
+    remote.run(id, { command, cwd, env: { DOTNET_CLI_UI_LANGUAGE: 'en', ...(extraEnv || {}) } }, (data, stream) => send('proc:data', { id, data, stream }), (code) => send('proc:exit', { id, code }), root || cwd);
+    return id;
+  }
   // own process group off Windows, so Stop ends the program and not just the shell around it
   const child = spawn(command, { cwd, shell: true, detached: process.platform !== 'win32', env: { ...process.env, DOTNET_CLI_UI_LANGUAGE: 'en', ...(extraEnv || {}) } });
   procs.set(id, { child, owner: ownerId() });
@@ -592,6 +603,7 @@ ipc.handle('proc:run', (_e, { command, cwd, env: extraEnv }) => {
   return id;
 });
 function killProc(id) {
+  if (remote.killRun(id)) return true;
   const p = procs.get(id);
   if (!p) return false;
   if (process.platform === 'win32') spawn('taskkill', ['/pid', String(p.child.pid), '/T', '/F']);
@@ -605,6 +617,7 @@ ipc.on('app:confirmClose', (e) => { const w = winOf(e); if (w) { w.__forceClose 
 // ---------- Phase 2 services ----------
 const services = [
   require('./main/settings'),
+  remote,
   require('./main/terminal'),
   require('./main/git'),
   require('./main/workspace'),

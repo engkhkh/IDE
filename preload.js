@@ -120,6 +120,7 @@ contextBridge.exposeInMainWorld('ide', {
   nodeheap: { env: invoke('nodeheap:env') },
   compose: { find: invoke('compose:find'), config: invoke('compose:config'), up: invoke('compose:up'), exec: invoke('compose:exec'), down: invoke('compose:down'), saveProfile: invoke('compose:saveProfile'), deleteProfile: invoke('compose:deleteProfile') },
   ctdbg: { prepare: invoke('ctdbg:prepare'), stop: invoke('ctdbg:stop'), browserUrl: invoke('ctdbg:browserUrl') },
+  remote: { connect: invoke('remote:connect'), ensure: invoke('remote:ensure'), trustHost: invoke('remote:trustHost'), disconnect: invoke('remote:disconnect'), hosts: invoke('remote:hosts'), forgetPassword: invoke('remote:forgetPassword') },
   cpub: { publish: invoke('cpub:publish'), dockerfile: invoke('cpub:dockerfile'), validate: invoke('cpub:validate') },
   azure: { parseSettings: invoke('azure:parseSettings'), setPassword: invoke('azure:setPassword'), hasPassword: invoke('azure:hasPassword'), deploy: invoke('azure:deploy') },
   mcpc: { list: invoke('mcpc:list'), call: invoke('mcpc:call'), stop: invoke('mcpc:stop'), signIn: invoke('mcpc:signIn'), signOut: invoke('mcpc:signOut') },
@@ -239,7 +240,7 @@ contextBridge.exposeInMainWorld('ide', {
   },
 
   on: (channel, fn) => {
-    const allowed = ['menu', 'proc:data', 'proc:exit', 'app:beforeClose', 'term:data', 'term:exit', 'fs:changed', 'settings:changed', 'lsp:state', 'lsp:notification', 'lsp:serverRequest', 'lsp:log', 'dap:message', 'dap:closed', 'dap:log', 'dap:installProgress', 'app:openPath', 'update:status', 'tests:output', 'tests:done', 'tests:debugReady', 'diag:sample', 'ai:chunk', 'ai:done', 'mcp:call', 'azure:progress', 'ctdbg:log', 'cpub:log'];
+    const allowed = ['menu', 'proc:data', 'proc:exit', 'app:beforeClose', 'term:data', 'term:exit', 'fs:changed', 'settings:changed', 'lsp:state', 'lsp:notification', 'lsp:serverRequest', 'lsp:log', 'dap:message', 'dap:closed', 'dap:log', 'dap:installProgress', 'app:openPath', 'update:status', 'tests:output', 'tests:done', 'tests:debugReady', 'diag:sample', 'ai:chunk', 'ai:done', 'mcp:call', 'azure:progress', 'ctdbg:log', 'cpub:log', 'remote:closed'];
     if (allowed.includes(channel)) ipcRenderer.on(channel, (_e, payload) => fn(payload));
   }
 });

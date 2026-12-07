@@ -344,6 +344,25 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Remote development over SSH (Phase 34)
+
+**File ▸ Open Remote Folder (SSH)...** (or the palette: *Remote: Open Folder over SSH...*) opens a folder on a Linux
+or macOS machine you can reach with SSH — a build server, a VM, a cloud box:
+
+- **Sign in** with your SSH agent, a key (`~/.ssh/id_ed25519`, `id_ecdsa`, `id_rsa` or one you choose; passphrases
+  work) or a password (kept encrypted if you tick *Save the password*). Hosts from `~/.ssh/config` are offered.
+- **Host keys are checked.** The first time, Nova shows the server's SHA256 fingerprint for you to confirm; if the
+  key ever changes, Nova refuses to connect and says so.
+- **Browse...** lists folders on the remote machine; `~` means your home folder there.
+- **What runs on the remote machine:** the files (SFTP), Build / Rebuild / Run / Stop (`dotnet build` etc. run there,
+  and Stop ends the whole program), the terminal (a login shell there), Git (the remote repository), Find in Files,
+  the Task List and Quick Open (`grep` / `find` there). Build errors point at the remote files and open them.
+- **Solution Explorer** reads the remote `.sln` and projects; adding projects and NuGet packages runs `dotnet` there.
+- The status bar shows **🖧 SSH: user@host**; if the connection drops it says so, and a click reconnects. Remote
+  folders appear in *Open Recent* and reconnect silently with what worked last time.
+- **Not yet remote:** IntelliSense and debugging (they would need the language servers and netcoredbg on that
+  machine), staging selected lines, and file watching (the Explorer refreshes when the window gets focus).
+
 ## Publish to a container registry (Phase 33)
 
 - **Publish ▸ Target: Container registry / Docker** — Visual Studio's *Docker Container Registry* publish. The

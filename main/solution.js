@@ -8,6 +8,13 @@ const settings = require('./settings');
 
 const FOLDER_GUID = '2150E333-8FDC-42A3-9474-1A3956D46DE8';
 const toLocal = (rel) => rel.replace(/[\\/]+/g, path.sep);
+// paths of a remote folder (ssh://user@host:port/...) use / and keep their prefix (main/remote.js)
+const remote = require('./remote');
+const rp = {
+  dirname: (p) => { if (!remote.isRemote(p)) return path.dirname(p); const u = remote.parseUri(p); return u.prefix + path.posix.dirname(u.path); },
+  resolve: (dir, rel) => { if (!remote.isRemote(dir)) return path.resolve(dir, toLocal(rel)); const u = remote.parseUri(dir); return u.prefix + path.posix.resolve(u.path, rel.replace(/\\/g, '/')); },
+  read: (p) => (remote.isRemote(p) ? remote.readFile(p) : fsp.readFile(p, 'utf8'))
+};
 const xmlUnescape = (s) => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
 function langOf(file) {
@@ -17,14 +24,14 @@ function langOf(file) {
 
 // ---------------- .sln (classic text format) ----------------
 function parseSln(text, slnPath) {
-  const dir = path.dirname(slnPath);
+  const dir = rp.dirname(slnPath);
   const items = [];
   const re = /^Project\("\{([0-9A-F-]+)\}"\)\s*=\s*"([^"]*)",\s*"([^"]*)",\s*"\{([0-9A-F-]+)\}"/gim;
   let m;
   while ((m = re.exec(text))) {
     const [, typeGuid, name, rel, guid] = m;
     if (typeGuid.toUpperCase() === FOLDER_GUID) items.push({ type: 'folder', name, id: guid.toUpperCase(), parent: null });
-    else items.push({ type: 'project', name, id: guid.toUpperCase(), parent: null, path: path.resolve(dir, toLocal(rel)), lang: langOf(rel) });
+    else items.push({ type: 'project', name, id: guid.toUpperCase(), parent: null, path: rp.resolve(dir, rel), lang: langOf(rel) });
   }
   const nested = /GlobalSection\(NestedProjects\)[^\n]*\n([\s\S]*?)EndGlobalSection/i.exec(text);
   if (nested) {
@@ -43,7 +50,7 @@ function parseSln(text, slnPath) {
 
 // ---------------- .slnx (XML format, .NET 9+) ----------------
 function parseSlnx(text, slnPath) {
-  const dir = path.dirname(slnPath);
+  const dir = rp.dirname(slnPath);
   const items = [];
   const stack = []; // open <Folder> ids
   const configs = [];
@@ -66,7 +73,7 @@ function parseSlnx(text, slnPath) {
     } else if (t === 'project') {
       const rel = attr(attrs, 'Path');
       if (!rel) continue;
-      const p = path.resolve(dir, toLocal(rel));
+      const p = rp.resolve(dir, rel);
       items.push({ type: 'project', name: path.basename(p).replace(/\.\w+$/, ''), id: rel.toUpperCase(), parent: stack.length ? stack[stack.length - 1] : null, path: p, lang: langOf(rel) });
     }
   }
@@ -92,7 +99,7 @@ function parseProject(text, projPath) {
   }
   const refs = [];
   const refRe = /<ProjectReference\b[^>]*\bInclude\s*=\s*"([^"]+)"/gi;
-  while ((m = refRe.exec(text))) refs.push(path.resolve(path.dirname(projPath), toLocal(m[1])));
+  while ((m = refRe.exec(text))) refs.push(rp.resolve(rp.dirname(projPath), m[1]));
   const isTest = /<IsTestProject>\s*true/i.test(text) || packages.some((p) => /^Microsoft\.NET\.Test\.Sdk$/i.test(p.id));
   const kind = isTest ? 'test'
     : /Sdk\.Web/i.test(sdk) ? 'web'
@@ -110,12 +117,12 @@ function parseProject(text, projPath) {
 }
 
 async function projectInfo(projPath) {
-  try { return parseProject(await fsp.readFile(projPath, 'utf8'), projPath); }
+  try { return parseProject(await rp.read(projPath), projPath); }
   catch (e) { return { path: projPath, name: path.basename(projPath).replace(/\.\w+$/, ''), error: `Project file not found or unreadable (${e.code || e.message})`, frameworks: [], packages: [], references: [], kind: 'missing', lang: langOf(projPath), runnable: false }; }
 }
 
 async function loadSolution(slnPath) {
-  const text = await fsp.readFile(slnPath, 'utf8');
+  const text = await rp.read(slnPath);
   const format = /\.slnx$/i.test(slnPath) ? 'slnx' : 'sln';
   const parsed = format === 'slnx' ? parseSlnx(text, slnPath) : parseSln(text, slnPath);
   for (const it of parsed.items) if (it.type === 'project') it.info = await projectInfo(it.path);
@@ -123,6 +130,7 @@ async function loadSolution(slnPath) {
 }
 
 async function findSolutions(root) {
+  if (remote.isRemote(root)) { const r = remote.parseUri(root).path; const l = await remote.findFiles(root, ['*.sln', '*.slnx'], 1).catch(() => []); return l.sort((a, b) => (rp.dirname(a).endsWith(r) ? 0 : 1) - (rp.dirname(b).endsWith(r) ? 0 : 1) || a.localeCompare(b)); }
   const out = [];
   async function walk(dir, depth) {
     let entries;
@@ -139,6 +147,7 @@ async function findSolutions(root) {
 
 // ---------------- dotnet CLI helpers ----------------
 function run(cmd, cwd) {
+  if (remote.isRemote(cwd)) return remote.runCapture(cwd, cmd, { DOTNET_NOLOGO: '1', DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_CLI_UI_LANGUAGE: 'en' }).catch((e) => ({ ok: false, code: -1, stdout: '', stderr: e.message }));
   return new Promise((resolve) => exec(cmd, { cwd, windowsHide: true, timeout: 600000, maxBuffer: 32 * 1024 * 1024, env: { ...process.env, DOTNET_NOLOGO: '1', DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_CLI_UI_LANGUAGE: 'en' } },
     (err, stdout, stderr) => resolve({ ok: !err, code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, stdout: stdout || '', stderr: stderr || (err && !stdout ? err.message : '') })));
 }
@@ -226,10 +235,10 @@ module.exports = {
     ipcMain.handle('dotnet:sdks', () => sdks());
     ipcMain.handle('dotnet:templates', () => templates());
     ipcMain.handle('dotnet:run', (_e, cmd, cwd) => run(cmd, cwd));
-    ipcMain.handle('sln:addProject', (_e, sln, proj, folder) => run(`dotnet sln ${q(sln)} add ${q(proj)}${folder ? ` --solution-folder ${q(folder)}` : ''}`, path.dirname(sln)));
-    ipcMain.handle('sln:removeProject', (_e, sln, proj) => run(`dotnet sln ${q(sln)} remove ${q(proj)}`, path.dirname(sln)));
-    ipcMain.handle('proj:addRef', (_e, proj, target) => run(`dotnet add ${q(proj)} reference ${q(target)}`, path.dirname(proj)));
-    ipcMain.handle('proj:removeRef', (_e, proj, target) => run(`dotnet remove ${q(proj)} reference ${q(target)}`, path.dirname(proj)));
+    ipcMain.handle('sln:addProject', (_e, sln, proj, folder) => run(`dotnet sln ${q(sln)} add ${q(proj)}${folder ? ` --solution-folder ${q(folder)}` : ''}`, rp.dirname(sln)));
+    ipcMain.handle('sln:removeProject', (_e, sln, proj) => run(`dotnet sln ${q(sln)} remove ${q(proj)}`, rp.dirname(sln)));
+    ipcMain.handle('proj:addRef', (_e, proj, target) => run(`dotnet add ${q(proj)} reference ${q(target)}`, rp.dirname(proj)));
+    ipcMain.handle('proj:removeRef', (_e, proj, target) => run(`dotnet remove ${q(proj)} reference ${q(target)}`, rp.dirname(proj)));
     ipcMain.handle('nuget:search', async (_e, query, pre, skip) => { try { return { items: await nugetSearch(query, pre, skip) }; } catch (e) { return { error: e.message }; } });
     ipcMain.handle('nuget:versions', async (_e, id) => { try { return { versions: await nugetVersions(id) }; } catch (e) { return { error: e.message }; } });
     ipcMain.handle('nuget:latest', async (_e, ids, pre) => {
@@ -237,10 +246,10 @@ module.exports = {
       await Promise.all(ids.map(async (id) => { try { out[id] = newest(await nugetVersions(id), pre); } catch { out[id] = null; } }));
       return out;
     });
-    ipcMain.handle('nuget:install', (_e, proj, id, version) => run(`dotnet add ${q(proj)} package ${id}${version ? ` --version ${version}` : ''}`, path.dirname(proj)));
-    ipcMain.handle('nuget:uninstall', (_e, proj, id) => run(`dotnet remove ${q(proj)} package ${id}`, path.dirname(proj)));
+    ipcMain.handle('nuget:install', (_e, proj, id, version) => run(`dotnet add ${q(proj)} package ${id}${version ? ` --version ${version}` : ''}`, rp.dirname(proj)));
+    ipcMain.handle('nuget:uninstall', (_e, proj, id) => run(`dotnet remove ${q(proj)} package ${id}`, rp.dirname(proj)));
     ipcMain.handle('nuget:resetFeed', () => { feedCache.clear(); return true; });
-    ipcMain.handle('fs:exists', (_e, p) => fs.existsSync(p));
+    ipcMain.handle('fs:exists', (_e, p) => (remote.isRemote(p) ? remote.stat(p).then(() => true, () => false) : fs.existsSync(p)));
     // Visual Studio's default location for new projects
     ipcMain.handle('app:projectsDir', () => path.join(require('os').homedir(), 'source', 'repos'));
     ipcMain.handle('app:openExternal', (_e, url) => { if (/^https?:\/\//i.test(url)) require('electron').shell.openExternal(url); });

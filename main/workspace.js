@@ -25,7 +25,7 @@ async function listFiles(root, skip, limit = 20000) {
 
 function watch(root, skip, send, owner = 0) {
   unwatch(owner);
-  if (!root) return false;
+  if (!root || String(root).startsWith('ssh://')) return false; // remote folders: no file watching (refresh on focus)
   try {
     const w = { watcher: null, pending: new Set(), timer: null };
     // recursive watching is native on Windows and macOS (and Linux on Node 20+)
@@ -61,9 +61,11 @@ function unwatch(owner = 0) {
 module.exports = {
   listFiles,
   register({ ipcMain, send, SKIP_DIRS }) {
-    ipcMain.handle('ws:listFiles', (_e, root) => listFiles(root, SKIP_DIRS));
+    const remote = require('./remote');
+    ipcMain.handle('ws:listFiles', (_e, root) => (remote.isRemote(root) ? remote.listAll(root).catch(() => []) : listFiles(root, SKIP_DIRS)));
     ipcMain.handle('ws:watch', (e, root) => watch(root, SKIP_DIRS, send, e.sender.id));
     ipcMain.handle('ws:stat', async (_e, p) => {
+      if (remote.isRemote(p)) return remote.stat(p).then((s) => ({ exists: true, mtimeMs: s.mtimeMs, isDir: s.isDir }), () => ({ exists: false }));
       try { const s = await fsp.stat(p); return { exists: true, mtimeMs: s.mtimeMs, isDir: s.isDirectory() }; }
       catch { return { exists: false }; }
     });
