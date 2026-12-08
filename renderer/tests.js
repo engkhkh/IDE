@@ -14,7 +14,7 @@ const TX = {
 const ICON = { passed: '✔', failed: '✖', skipped: '⊘', notrun: '○', running: '◌' };
 
 // ---------------- discovery ----------------
-const testProjects = () => (window.SOL && SOL.model ? SOL.model.items.filter((i) => i.type === 'project' && i.info && i.info.kind === 'test').map((p) => p.path) : []);
+const testProjects = () => (window.SOL && SOL.model ? SOL.model.items.filter((i) => i.type === 'project' && !i.unloaded && i.info && i.info.kind === 'test').map((p) => p.path) : []);
 const projectOfFile = (file) => TX.projects.slice().sort((a, b) => b.length - a.length).find((p) => normPathKey(file).startsWith(normPathKey(dirName(p)) + '\\'));
 
 async function discover() {

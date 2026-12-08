@@ -236,6 +236,7 @@ async function rename(from, to) {
   if (!t || t.key !== u.key) throw new Error('Moving between machines is not supported');
   await sftpCall(c.sftp, 'rename', u.path, t.path);
 }
+function homeOf(uri) { return conn(uri).c.home; }
 async function stat(uri) { const { c, u } = conn(uri); const st = await sftpCall(c.sftp, 'stat', u.path); return { size: st.size, mtimeMs: st.mtime * 1000, isDir: (st.mode & S_IFMT) === S_IFDIR }; }
 function execOnce(c, command, timeoutMs = 120000, input = null) {
   return new Promise((resolve) => {
@@ -698,7 +699,7 @@ async function detect(rootUri) {
 module.exports = {
   isRemote, parseUri, makeUri, parseSshConfig, fingerprint, toRemotePaths, toUriPaths, wrapCommand, shq,
   connect, ensure, disconnect, hosts, trustHost, knownKey,
-  readDir, readFile, writeFile, createFile, createDir, rename, stat, remove, run, killRun, runCapture, ensureDebugger, execChannel, debuggerCommand, groupCommand, spawnProcess, whichRemote, nodeVersion, tarGz, ensureUpload, ensureLspBundle, openStream, remotePython, debugAdapter, lspMappers, killGroup, mapPathsIn, forward, unforward, listForwards, shell, search, detect, findFiles, listAll, snapshot, watchPoll,
+  readDir, readFile, writeFile, createFile, createDir, rename, stat, homeOf, remove, run, killRun, runCapture, ensureDebugger, execChannel, debuggerCommand, groupCommand, spawnProcess, whichRemote, nodeVersion, tarGz, ensureUpload, ensureLspBundle, openStream, remotePython, debugAdapter, lspMappers, killGroup, mapPathsIn, forward, unforward, listForwards, shell, search, detect, findFiles, listAll, snapshot, watchPoll,
   init({ dir, safeStorage } = {}) { dataDir = dir || null; safe = safeStorage || null; },
   register({ ipcMain, broadcast, app }) {
     try { module.exports.init({ dir: app.getPath('userData'), safeStorage: require('electron').safeStorage }); } catch { /* unit tests */ }

@@ -251,6 +251,21 @@ body.theme-light .monaco-editor .dbg-current-line { background: rgba(255, 238, 0
 .tree-row.startup .label { font-weight: 700; }
 .tree-row.dim .label { color: var(--fg-dim); font-style: italic; }
 .sol-badge { margin-left: 6px; color: var(--fg-dim); font-size: 11px; }
+.tree-row.excluded .label { color: var(--fg-dim); font-style: italic; opacity: .7; }
+.tree-row.excluded > span:nth-child(2) { opacity: .45; }
+.sol-row.unloaded > span:nth-child(2) { filter: grayscale(1); opacity: .5; }
+.panel-title button.active { background: var(--accent-bg, rgba(0,120,212,.25)); border-radius: 3px; }
+.pp-dlg .dlg-body { padding: 0; }
+.pp-body { display: flex; min-height: 380px; }
+.pp-tabs { display: flex; flex-direction: column; min-width: 130px; border-right: 1px solid var(--border); padding: 6px 0; }
+.pp-tabs button { text-align: left; background: none; border: 0; padding: 6px 14px; color: inherit; cursor: pointer; }
+.pp-tabs button.active { background: var(--sel, rgba(0,120,212,.25)); font-weight: 600; }
+.pp-pages { flex: 1; padding: 10px 16px; overflow: auto; max-height: 60vh; }
+.pp-row { display: grid; grid-template-columns: 220px 1fr; align-items: center; gap: 10px; margin: 6px 0; }
+.pp-row input[type=text], .pp-row select, .pp-row textarea { width: 100%; box-sizing: border-box; }
+.pp-row.pp-bool input { justify-self: start; }
+.pp-order li { margin: 4px 0; }
+.pp-warn { color: var(--err, #f48771); }
 .ctx hr { border: none; border-top: 1px solid var(--border); margin: 3px 0; }
 .ctx div.disabled { color: var(--fg-dim); cursor: default; }
 .ctx div.disabled:hover { background: transparent; }

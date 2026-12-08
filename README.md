@@ -344,6 +344,20 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Solution Explorer like Visual Studio's (Phase 38)
+
+- **Unload / Reload Project** (right-click a project): an unloaded project shows as *Name (unloaded)*, is not built,
+  started or tested, and stays unloaded next time. Also *Unload All Projects Except This*, *Load All Projects*,
+  *Load Direct Dependencies* / *Load Entire Dependency Tree*, *Reload Project with Dependencies*.
+- **Solution filters (.slnf)**: open a `.slnf` (File ▸ Open Project/Solution, or Open with Nova IDE) to load only its
+  projects; *Save As Solution Filter...* writes the loaded projects to one. Build Solution with unloaded projects builds a
+  filter of the loaded ones.
+- **Exclude From Project / Include In Project** on files and folders (writes `<Compile Remove="..." />` like Visual
+  Studio), and **Show All Files** (▤) to see bin, obj and excluded items.
+- **Properties** (Alt+Enter): Application, Build and Package pages for the common project properties.
+- **Rename** a project (its file, the solution entry and the references in other projects), **Manage User Secrets**,
+  **Project Build Order**, and **Sync with Active Document** (⇆, Ctrl+[, S).
+
 ## Debugging Node.js and Python on the remote machine (Phase 37)
 
 - **F5 on a `.js` or `.py` file in a remote folder** debugs it there: breakpoints, stepping (into other remote files —

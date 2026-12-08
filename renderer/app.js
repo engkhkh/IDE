@@ -7,9 +7,9 @@ async function openPathSmart(p) {
   if (!st.exists) { status(`Not found: ${p}`); return; }
   if (st.isDir) return openFolder(p);
   const dir = dirName(p);
-  if (/\.slnx?$/i.test(p)) {
+  if (/\.sln[xf]?$/i.test(p)) {
     if (!state.root || !samePath(state.root, dir)) await openFolder(dir);
-    if (!SOL.model || !SOL.model.path || !samePath(SOL.model.path, p)) { await loadSolution(p); renderTree(); }
+    if (!SOL.model || !SOL.model.path || !samePath(SOL.model.filterPath || SOL.model.path, p)) { await loadSolution(p); renderTree(); renderStartupSelect(); }
     return;
   }
   if (/\.(cs|fs|vb)proj$/i.test(p)) {

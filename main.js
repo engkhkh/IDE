@@ -222,8 +222,19 @@ const MENU = [
     { label: 'Set as Startup Project', cmd: 'setStartupFromSelection' },
     { label: 'Configure Startup Projects...', cmd: 'configureStartupProjects' },
     { label: 'Edit Project File', cmd: 'editProjectFile' },
+    { label: 'Manage User Secrets', cmd: 'manageUserSecrets' },
+    { label: 'Properties', key: 'Alt+Enter', cmd: 'projectProperties', editor: true },
     '-',
-    { label: 'Switch Solution Explorer View (Solution / Folder)', cmd: 'toggleSolutionView' }
+    { label: 'Unload Project', cmd: 'unloadProject' },
+    { label: 'Reload Project', cmd: 'reloadProject' },
+    { label: 'Load All Projects', cmd: 'loadAllProjects' },
+    { label: 'Rename Project...', cmd: 'renameProject' },
+    { label: 'Save As Solution Filter...', cmd: 'saveSolutionFilter' },
+    { label: 'Project Build Order...', cmd: 'projectBuildOrder' },
+    '-',
+    { label: 'Switch Solution Explorer View (Solution / Folder)', cmd: 'toggleSolutionView' },
+    { label: 'Show All Files', cmd: 'toggleShowAllFiles' },
+    { label: 'Sync with Active Document', chord: 'Ctrl+[, S', cmd: 'syncActiveDocument' }
   ]],
   ['&Build', [
     { label: 'Build Solution', key: 'Ctrl+Shift+B', cmd: 'build' },

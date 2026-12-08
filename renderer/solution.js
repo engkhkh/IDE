@@ -6,12 +6,22 @@ const SOL = {
   view: load('slnView', 'solution'),
   startup: null,
   selectedProject: null,
-  reloadTimer: null
+  reloadTimer: null,
+  showAll: load('slnShowAll', false) // Show All Files: bin / obj and excluded items too
 };
 const KIND_ICON = { console: '🖥️', library: '📚', web: '🌐', wpf: '🪟', winforms: '🪟', maui: '📱', worker: '⚙️', test: '🧪', missing: '⚠️' };
 const projects = () => (SOL.model ? SOL.model.items.filter((i) => i.type === 'project') : []);
 const projectByPath = (p) => projects().find((x) => samePath(x.path, p));
-const runnable = () => projects().filter((p) => p.info && p.info.runnable);
+const runnable = () => projects().filter((p) => p.info && p.info.runnable && !p.unloaded);
+const loadedProjects = () => projects().filter((p) => !p.unloaded);
+// unloaded projects are remembered per solution (or solution filter), like Visual Studio's .suo
+const unloadKey = () => (SOL.model ? `unloaded:${SOL.model.filterPath || SOL.model.path || state.root}` : null);
+function applyUnloaded() {
+  const saved = load(unloadKey(), null);
+  // a solution filter opens with only its projects loaded
+  const keep = SOL.model.filter && !saved ? SOL.model.filter : null;
+  for (const p of projects()) p.unloaded = saved ? saved.some((x) => samePath(x, p.path)) : keep ? !keep.some((x) => samePath(x, p.path)) : false;
+}
 
 // ---------------- small dialog helper (used by New Project, NuGet, Add New Item, Reference Manager) ----------------
 function makeDialog({ title, cls = '', body, buttons = [] }) {
@@ -63,6 +73,7 @@ async function loadSolution(preferred) {
     const m = await api.sln.load(slnPath);
     if (m.error) { log(`Could not load ${slnPath}: ${m.error}\n`, 'stderr'); return; }
     SOL.model = m;
+    applyUnloaded();
   } else if (state.project && state.project.type === 'dotnet' && (state.project.projects || []).length) {
     // project files without a solution: show them like Visual Studio does when you open a .csproj
     const items = [];
@@ -72,10 +83,12 @@ async function loadSolution(preferred) {
   if (!SOL.model) return;
   state.project = { ...(state.project || {}), type: 'dotnet', label: '.NET', solution: SOL.model.path };
   const saved = load(`startup:${SOL.model.path || state.root}`, null);
-  const pick = (saved && projectByPath(saved)) || (state.project.startup && projectByPath(state.project.startup)) || runnable()[0] || projects()[0];
+  const usable = (x) => x && !x.unloaded ? x : null;
+  const pick = usable(saved && projectByPath(saved)) || usable(state.project.startup && projectByPath(state.project.startup)) || runnable()[0] || loadedProjects()[0];
   setStartup(pick ? pick.path : null, false);
   renderConfigs();
-  $('#projectBadge').textContent = `${SOL.model.format === 'folder' ? 'Projects' : 'Solution'} · ${SOL.model.name}`;
+  $('#projectBadge').textContent = `${SOL.model.format === 'folder' ? 'Projects' : 'Solution'} · ${SOL.model.name}${SOL.model.filterName ? ` (filter: ${SOL.model.filterName})` : ''}`;
+  if (typeof seWriteBuildFilter === 'function') seWriteBuildFilter();
   bus.emit('solution', SOL.model);
 }
 
@@ -89,7 +102,7 @@ function renderConfigs() {
 }
 
 async function reloadSolution() {
-  const keep = SOL.model && SOL.model.path;
+  const keep = SOL.model && (SOL.model.filterPath || SOL.model.path);
   await loadSolution(keep || undefined);
   renderTree();
   renderStartupSelect();
@@ -163,9 +176,9 @@ async function renderSolutionTree() {
   const build = ++solBuild;
   const m = SOL.model;
   const frag = document.createElement('div');
-  treeEntryFilter = (e) => !HIDDEN_IN_PROJECT.test(e.name);
+  treeEntryFilter = (e) => (SOL.showAll ? !/\.(csproj|fsproj|vbproj|user|suo)$/i.test(e.name) : !HIDDEN_IN_PROJECT.test(e.name) && !(typeof seIsExcluded === 'function' && seIsExcluded(e)));
   const total = projects().length;
-  const loaded = projects().filter((p) => p.info && !p.info.error).length;
+  const loaded = projects().filter((p) => p.info && !p.info.error && !p.unloaded).length;
   const slnKey = `sln:${m.path || state.root}`;
   // first time this solution is shown: expand it and the startup project, like Visual Studio
   if (!state.expanded.has(`${slnKey}:seen`)) {
@@ -206,6 +219,14 @@ async function renderChildren(container, parentId, depth) {
 async function renderProject(container, p, depth) {
   const info = p.info || {};
   const key = `proj:${p.path}`;
+  if (p.unloaded) {
+    // Visual Studio: "Api (unloaded)", greyed, no children; Reload / Edit Project File / Remove
+    const u = solRow({ icon: KIND_ICON[info.kind] || '🟪', label: `${p.name} (unloaded)`, depth, key, dim: true, path: dirName(p.path), title: `${p.path}\nThe project is unloaded: it is not built, run or tested. Right-click > Reload Project.`,
+      onClick: () => { SOL.selectedProject = p.path; }, onContext: (x, y) => { SOL.selectedProject = p.path; seUnloadedMenu(x, y, p); } });
+    u.row.classList.add('unloaded');
+    container.append(u.row);
+    return;
+  }
   const isStartup = SOL.startup && samePath(SOL.startup, p.path);
   const r = solRow({
     icon: KIND_ICON[info.kind] || '🟪', label: info.error ? `${p.name} (unavailable)` : p.name, depth, key, expandable: !info.error,
@@ -273,6 +294,7 @@ const q = (p) => `"${p}"`;
 
 function solutionMenu(x, y) {
   const target = SOL.model.path || null;
+  const anyUnloaded = projects().some((p) => p.unloaded);
   popup(x, y, [
     { label: 'Build Solution', run: () => commands.build() },
     { label: 'Rebuild Solution', run: () => commands.rebuild() },
@@ -280,6 +302,11 @@ function solutionMenu(x, y) {
     '-',
     { label: 'Add New Project...', run: () => commands.addNewProject() },
     { label: 'Add Existing Project...', run: () => commands.addExistingProject(), disabled: !target },
+    '-',
+    { label: 'Load All Projects', run: () => seSetUnloaded(projects(), false), disabled: !anyUnloaded },
+    { label: 'Unload All Projects', run: () => seSetUnloaded(loadedProjects(), true), disabled: !loadedProjects().length },
+    { label: 'Save As Solution Filter...', run: () => commands.saveSolutionFilter(), disabled: !target },
+    { label: 'Project Build Order...', run: () => commands.projectBuildOrder() },
     '-',
     { label: 'Open in Terminal', run: () => window.openTerminalAt(state.root) },
     { label: 'Open Folder in File Explorer', run: () => api.reveal(target || state.root) },
@@ -305,9 +332,16 @@ function projectMenu(x, y, p) {
     { label: 'Configure Startup Projects...', run: () => commands.configureStartupProjects() },
     { label: 'Debug: Start New Instance', run: () => { setStartup(p.path); commands.debugStart(); }, disabled: !(p.info && p.info.runnable) },
     '-',
+    { label: 'Manage User Secrets', run: () => seUserSecrets(p) },
     { label: 'Edit Project File', run: () => openFile(p.path) },
+    { label: 'Unload Project', run: () => seSetUnloaded([p], true) },
+    { label: 'Unload All Projects Except This', run: () => seSetUnloaded(projects().filter((x) => x !== p && !x.unloaded), true), disabled: loadedProjects().length < 2 },
+    ...seDependencyItems(p),
+    { label: 'Rename', run: () => seRenameProject(p) },
     { label: 'Open in Terminal', run: () => window.openTerminalAt(dirName(p.path)) },
     { label: 'Open Folder in File Explorer', run: () => api.reveal(p.path) },
+    { label: 'Copy Full Path', run: () => navigator.clipboard.writeText(p.path) },
+    { label: 'Properties', run: () => seProperties(p) },
     { label: 'Remove from Solution', disabled: !SOL.model.path, run: async () => {
       if (!confirm(`Remove "${p.name}" from the solution? The files stay on disk.`)) return;
       showPanel('output');
@@ -335,7 +369,7 @@ function packageMenu(x, y, p, pk) {
 // file/folder rows inside a project get "Add Class..." / "Add New Item..."
 contextMenuExtras = (node, dir) => {
   if (!SOL.model || SOL.view !== 'solution' || !owningProject(dir)) return [];
-  return [['Add Class...', () => addItem(dir, 'class')], ['Add New Item...', () => addNewItemDialog(dir)]];
+  return [['Add Class...', () => addItem(dir, 'class')], ['Add New Item...', () => addNewItemDialog(dir)], ...(typeof seItemMenu === 'function' ? seItemMenu(node) : [])];
 };
 
 function owningProject(dir) {
@@ -456,11 +490,11 @@ Object.assign(commands, {
   },
   addNewItem: () => { const dir = currentItemDir(); if (!dir) return status('Open a folder first'); addNewItemDialog(dir); },
   openSolution: async () => {
-    const f = await api.openFilteredDialog('Open Project/Solution', [{ name: 'Solutions and projects', extensions: ['sln', 'slnx', 'csproj', 'fsproj', 'vbproj'] }]);
+    const f = await api.openFilteredDialog('Open Project/Solution', [{ name: 'Solutions, solution filters and projects', extensions: ['sln', 'slnx', 'slnf', 'csproj', 'fsproj', 'vbproj'] }]);
     if (!f) return;
     const dir = dirName(f);
     await openFolder(dir);
-    if (/\.slnx?$/i.test(f)) { await loadSolution(f); renderTree(); renderStartupSelect(); }
+    if (/\.sln[xf]?$/i.test(f)) { await loadSolution(f); renderTree(); renderStartupSelect(); }
   },
   addExistingProject: async () => {
     if (!SOL.model || !SOL.model.path) return status('Open a solution first');
@@ -483,7 +517,7 @@ function currentItemDir() {
 
 // ---------------- events ----------------
 bus.on('folder', async () => { await loadSolution(); renderTree(); renderStartupSelect(); });
-api.on('fs:changed', ({ paths }) => { if (SOL.model && paths.some((p) => /\.(slnx?|csproj|fsproj|vbproj|props)$/i.test(p))) scheduleReload(); });
+api.on('fs:changed', ({ paths }) => { if (SOL.model && paths.some((p) => /\.(sln[xf]?|csproj|fsproj|vbproj|props)$/i.test(p))) scheduleReload(); });
 
 window.SOL = SOL;
 window.makeDialog = makeDialog;
@@ -493,3 +527,4 @@ window.loadSolution = loadSolution;
 window.reloadSolution = reloadSolution;
 window.setStartup = setStartup;
 window.refreshProject = refreshProject;
+window.owningProject = owningProject;

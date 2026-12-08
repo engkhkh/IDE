@@ -94,7 +94,13 @@ contextBridge.exposeInMainWorld('ide', {
     removeRef: invoke('proj:removeRef'),
     sdks: invoke('dotnet:sdks'),
     templates: invoke('dotnet:templates'),
-    dotnet: invoke('dotnet:run')
+    dotnet: invoke('dotnet:run'),
+    props: invoke('proj:props'),
+    setProps: invoke('proj:setProps'),
+    exclude: invoke('proj:exclude'),
+    rename: invoke('proj:rename'),
+    userSecrets: invoke('proj:userSecrets'),
+    writeFilter: invoke('sln:writeFilter')
   },
   nuget: {
     search: invoke('nuget:search'),

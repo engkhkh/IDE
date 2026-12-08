@@ -3,7 +3,7 @@
 // so a key is handled exactly once. Keys marked `editor` are left to the code editor when it has focus.
 'use strict';
 
-const KEY_CODES = { '`': 'Backquote', '\\': 'Backslash', '=': 'Equal', '-': 'Minus', ',': 'Comma', '/': 'Slash', ';': 'Semicolon', '.': 'Period', Space: 'Space' };
+const KEY_CODES = { '`': 'Backquote', '\\': 'Backslash', '=': 'Equal', '-': 'Minus', ',': 'Comma', '/': 'Slash', ';': 'Semicolon', '.': 'Period', '[': 'BracketLeft', ']': 'BracketRight', Space: 'Space' };
 
 function parseAccelerator(acc) {
   const parts = acc.split('+');

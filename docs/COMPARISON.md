@@ -69,7 +69,7 @@ Legend: ✅ has it · ◐ partly · ❌ no · **new** = added to Nova in Phase 2
 
 Phase 21 added everything marked **new** above. Each has unit tests and end-to-end checks in the packaged app.
 
-Still missing after 0.37.0:
+Still missing after 0.38.0:
 
 1. **Remote development**: since 0.34.0 a folder on another machine opens over SSH (files over SFTP; builds, runs, the
    terminal, Git and Find in Files run there). Since 0.35.0 .NET programs are debugged there too (netcoredbg over SSH,
@@ -84,6 +84,27 @@ Still missing after 0.37.0:
 
 0.22.0 added the split editor (document groups), split terminal, spell checker and Endpoints Explorer; 0.23.0 the AI
 Chat, Containers window, Database Explorer (SQLite) and Settings Sync.
+
+## Solution Explorer and the project system next to Visual Studio (added for 0.38.0)
+
+| Visual Studio feature | Nova |
+|---|---|
+| Unload Project / Reload Project, Unload All Except This, Load All | ✅ **0.38** (remembered per solution; builds, Start and Test Explorer skip unloaded projects) |
+| Load Direct Dependencies / Load Entire Dependency Tree, Reload Project with Dependencies | ✅ **0.38** |
+| Solution filters (.slnf): open, Save As Solution Filter | ✅ **0.38** (Visual Studio's JSON format; `dotnet build` builds them) |
+| Exclude From Project / Include In Project | ✅ **0.38** (`<Compile Remove>` / `None` / `Content` / `EmbeddedResource`, folders as `Folder\**`) |
+| Show All Files (bin, obj, excluded items greyed) | ✅ **0.38** |
+| Project Properties (Application / Build / Package pages, Alt+Enter) | ✅ **0.38** (common properties; writes the project file, keeps its layout) |
+| Rename project (file, solution entry, references) | ✅ **0.38** |
+| Manage User Secrets | ✅ **0.38** (`<UserSecretsId>` + secrets.json where .NET reads it, local or remote) |
+| Project Build Order | ✅ **0.38** (from the project references; circular references reported) |
+| Sync with Active Document (Ctrl+[, S) | ✅ **0.38** |
+| Add New / Existing Project, Add Class / New Item, Reference Manager, NuGet, Set as Startup Project, Edit Project File | ✅ (earlier phases) |
+| Configuration Manager (per-project configuration / platform, "Build" checkbox) | ❌ Debug / Release for the whole solution only |
+| Project Dependencies editing (solution-level build dependencies without references) | ❌ shown read-only through references |
+| Scope to This / New Solution Explorer View, multi-select in the tree | ❌ |
+| Properties pages for Debug / Signing / Resources / Code Analysis, conditional (per-configuration) values | ❌ (edit the project file) |
+| Shared projects (.shproj), Connected Services, Class View, Property Manager (C++) | ❌ |
 
 ## Nova next to Passenger (added for 0.24.0)
 
