@@ -4,7 +4,7 @@ Code location: E:\projects-claude\NovaIDE (the user moved the folder from C:\pro
 
 GitHub: https://github.com/engkhkh/IDE (public, created by the user, default branch main; GitHub reports the old URL engkhkh/ide as moved, the remote now uses /IDE.git). Each finished phase is committed and pushed to main: 0.16.0 (ed1d6ed), 0.17.0 (6f820eb), 0.18.0 (4dc2173), 0.19.0 (0844718), 0.20.0 (ec84966), 0.21.0 (d3c643c), 0.22.0 (09eb1e4), 0.23.0 (91fce19), 0.24.0 (7a9aa43), 0.25.0 (1f3b391), 0.26.0 (a06abab), 0.27.0 (eda17f6), 0.28.0 (d12c469), 0.29.0 (4f7e166), 0.30.0 (a1d56b4), 0.31.0 (d97ef7e), 0.32.0 (6decfaa), 0.33.0 (bfed0de), 0.34.0 (5677cf6), 0.35.0 (6b620ed), 0.36.0 (05d2d08). Author: engkhkh no-reply email. The session's GitHub proxy allows pushing branches but blocks tags (git and API) and other writes (releases), so tags exist only locally; the user can create them from their own clone.
 
-Goal: a Visual Studio–style IDE for Windows. Thirty-five phases are done. docs/COMPARISON.md in the repository compares Nova with Visual Studio 2026, Rider, VS Code and Passenger (passenger-ide.net) feature by feature.
+Goal: a Visual Studio–style IDE for Windows. Thirty-six phases are done. docs/COMPARISON.md in the repository compares Nova with Visual Studio 2026, Rider, VS Code and Passenger (passenger-ide.net) feature by feature.
 
 ## Tech stack
 - Shell: Electron 33.4.11 (Node 20 inside)
