@@ -158,10 +158,35 @@ async function rmEnsure(uri) {
   return true;
 }
 
+// Monaco's own JavaScript checker (used when IntelliSense is off) can't find remote files (TypeScript folds the "//" of
+// their names), so its diagnostics are off while a remote folder is open
+function rmBuiltinChecks(on) {
+  const ts = typeof monacoRef !== "undefined" && monacoRef && monacoRef.languages.typescript;
+  if (!ts) return;
+  for (const d of [ts.javascriptDefaults, ts.typescriptDefaults]) {
+    const o = d.getDiagnosticsOptions();
+    if (on ? o.novaRemoteOff : !o.novaRemoteOff) d.setDiagnosticsOptions(on ? { ...o, noSemanticValidation: o.novaWas[0], noSyntaxValidation: o.novaWas[1], noSuggestionDiagnostics: o.novaWas[2], novaRemoteOff: false } : { ...o, noSemanticValidation: true, noSyntaxValidation: true, noSuggestionDiagnostics: true, novaRemoteOff: true, novaWas: [o.noSemanticValidation, o.noSyntaxValidation, o.noSuggestionDiagnostics] });
+  }
+}
+// …and its other features (hover, highlights, outline, inlay hints) skip remote files: Monaco's TypeScript adapters
+// (they keep the worker in _worker; Nova's own LSP providers don't) are wrapped when they register
+bus.on('ready', function rmWrapBuiltinProviders() {
+  const L = monacoRef.languages;
+  const remoteModel = (m) => m && m.uri && typeof m.uri.path === 'string' && m.uri.path.startsWith('/ssh:');
+  for (const k of Object.keys(L).filter((n) => /^register\w+Provider$/.test(n))) {
+    const orig = L[k];
+    L[k] = function (selector, provider, ...rest) {
+      if (!provider || !provider._worker) return orig.call(this, selector, provider, ...rest);
+      const wrapped = new Proxy(provider, { get(t, prop) { const v = t[prop]; return typeof v === 'function' ? function (...args) { return remoteModel(args[0]) ? undefined : v.apply(t, args); } : v; } });
+      return orig.call(this, selector, wrapped, ...rest);
+    };
+  }
+});
 // opening a remote folder connects first
 const rmOrigOpenFolder = openFolder;
 openFolder = async function (p) {
   if (isRemotePath(p) && !(await rmEnsure(p))) { status('Remote folder not opened'); return false; }
+  rmBuiltinChecks(!isRemotePath(p));
   const r = await rmOrigOpenFolder.apply(this, arguments);
   rmStatus();
   return r;

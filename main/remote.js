@@ -459,21 +459,74 @@ function tarGz(entries) {
   blocks.push(Buffer.alloc(1024));
   return zlib.gzipSync(Buffer.concat(blocks), { level: 6 });
 }
-// Nova's bundled servers copied to ~/.nova-ide/lsp/<key> once (key = their versions), unpacked there
-async function ensureLspBundle(uri, packages, key, onLog = () => {}) {
+// folders of this machine copied to ~/.nova-ide/<rel> once (rel names their versions), unpacked there
+async function ensureUpload(uri, entries, rel, { onStart = () => {}, onDone = () => {} } = {}) {
   const { c } = conn(uri);
-  const dir = `${c.home}/.nova-ide/lsp/${key}`;
+  const dir = `${c.home}/.nova-ide/${rel}`;
   try { await sftpCall(c.sftp, 'stat', `${dir}/.complete`); return dir; } catch {}
-  onLog(`Copying the language servers (${packages.map((p) => p.as.split('/').pop()).join(', ')}) to ${dir} on ${c.cfg.host}...\n`);
+  onStart(dir, c.cfg.host);
   const t0 = Date.now();
-  const gz = tarGz(packages);
-  const tmp = `${c.home}/.nova-ide/lsp/upload-${process.pid}-${Date.now()}.tar.gz`;
-  await mkdirp(c.sftp, `${c.home}/.nova-ide/lsp`);
+  const gz = tarGz(entries);
+  const parent = rdir(dir);
+  const tmp = `${parent}/upload-${process.pid}-${Date.now()}.tar.gz`;
+  await mkdirp(c.sftp, parent);
   await sftpCall(c.sftp, 'writeFile', tmp, gz);
   const r = await execOnce(c, `rm -rf ${shq(dir)} && mkdir -p ${shq(dir)} && tar xzf ${shq(tmp)} -C ${shq(dir)} && touch ${shq(`${dir}/.complete`)}; s=$?; rm -f ${shq(tmp)}; exit $s`, 300000);
-  if (r.code !== 0) throw new Error(`could not unpack the language servers there: ${(r.err || r.out).trim().slice(0, 300)}`);
-  onLog(`Language servers copied (${(gz.length / 1048576).toFixed(1)} MB, ${((Date.now() - t0) / 1000).toFixed(1)} s)\n`);
+  if (r.code !== 0) throw new Error(`could not unpack the files there: ${(r.err || r.out).trim().slice(0, 300)}`);
+  onDone((gz.length / 1048576).toFixed(1), ((Date.now() - t0) / 1000).toFixed(1));
   return dir;
+}
+// Nova's bundled servers copied to ~/.nova-ide/lsp/<key> once (key = their versions), unpacked there
+function ensureLspBundle(uri, packages, key, onLog = () => {}) {
+  return ensureUpload(uri, packages, `lsp/${key}`, {
+    onStart: (dir, host) => onLog(`Copying the language servers (${packages.map((p) => p.as.split('/').pop()).join(', ')}) to ${dir} on ${host}...\n`),
+    onDone: (mb, s) => onLog(`Language servers copied (${mb} MB, ${s} s)\n`)
+  });
+}
+
+// ---------------- Node.js / Python debuggers on the remote machine ----------------
+// a TCP port on the remote machine as a stream (js-debug's server: one connection per debug session)
+function openStream(uri, port, host = '127.0.0.1') {
+  const { c } = conn(uri);
+  return new Promise((resolve, reject) => c.client.forwardOut('127.0.0.1', 0, host, +port, (e, ch) => (e ? reject(e) : resolve(ch))));
+}
+// the Python a remote folder uses: the launch configuration's, else the folder's .venv / venv, else python3 / python
+async function remotePython(root, wanted) {
+  const { c, u } = conn(root);
+  if (wanted) return toRemotePaths(wanted).replace(/^~(?=\/|$)/, c.home);
+  for (const v of ['.venv', 'venv', 'env']) {
+    const p = `${u.path}/${v}/bin/python`;
+    try { await sftpCall(c.sftp, 'stat', p); return p; } catch {}
+  }
+  return (await whichRemote(root, 'python3')) || (await whichRemote(root, 'python'));
+}
+// { kind: 'stdio' | 'server', command, name } to run there, or { missing, message, install } / { error }
+async function debugAdapter(root, type, { jsDebugDir, jsDebugVersion, python, onLog = () => {} } = {}) {
+  const { c } = conn(root);
+  const host = c.cfg.host;
+  if (type === 'python') {
+    const py = await remotePython(root, python);
+    if (!py) return { error: `Python was not found on ${host}. Install python3 there, or set "python" in .nova/launch.json.` };
+    const r = await execOnce(c, `exec "\${SHELL:-/bin/sh}" -lc ${shq(`${shq(py)} -c 'import debugpy, sys; print(debugpy.__version__, sys.prefix != sys.base_prefix)'`)}`, 60000);
+    const m = /^(\S+) (True|False)\s*$/m.exec(r.out);
+    if (r.code !== 0 || !m) {
+      const venv = /\/(?:\.venv|venv|env)\/bin\/python3?$/.test(py) || (await execOnce(c, `${shq(py)} -c 'import sys; print(sys.prefix != sys.base_prefix)'`, 30000)).out.trim() === 'True';
+      const command = `${shq(py)} -m pip install ${venv ? '' : '--user '}--upgrade debugpy`;
+      return { missing: true, name: 'Python (debugpy)', python: py, message: `The Python debugger (debugpy) is not installed for ${py} on ${host}.\n\nNova can install it there:\n${command}`, install: { command } };
+    }
+    return { kind: 'stdio', command: `${shq(py)} -m debugpy.adapter`, name: `debugpy ${m[1]} (${host})`, python: py };
+  }
+  if (type === 'pwa-node') {
+    const v = await nodeVersion(root);
+    if (!v) return { error: `Node.js was not found on ${host}: install Node.js 18 or later there to debug JavaScript.` };
+    if (v.major < 18) return { error: `The Node.js debugger needs Node.js 18 or later on ${host} (it has ${v.text}).` };
+    const dir = await ensureUpload(root, [{ dir: jsDebugDir, as: 'js-debug' }], `js-debug-${jsDebugVersion}`, {
+      onStart: (d, h) => onLog(`Copying the Node.js debugger (js-debug ${jsDebugVersion}) to ${d} on ${h}...\n`),
+      onDone: (mb, s) => onLog(`Debugger copied (${mb} MB, ${s} s)\n`)
+    });
+    return { kind: 'server', command: `node ${shq(`${dir}/js-debug/src/dapDebugServer.js`)} 0 127.0.0.1`, name: `js-debug ${jsDebugVersion} (${host}, Node ${v.text})` };
+  }
+  return { error: `No remote debugger for "${type}"` };
 }
 // LSP messages: client URIs (file:///ssh%3A//user%40host%3A22/path, as Monaco spells a ssh:// path) <-> file:///path
 // on the remote machine; plain ssh:// paths (rootPath) -> remote paths. Keys too (WorkspaceEdit.changes).
@@ -645,7 +698,7 @@ async function detect(rootUri) {
 module.exports = {
   isRemote, parseUri, makeUri, parseSshConfig, fingerprint, toRemotePaths, toUriPaths, wrapCommand, shq,
   connect, ensure, disconnect, hosts, trustHost, knownKey,
-  readDir, readFile, writeFile, createFile, createDir, rename, stat, remove, run, killRun, runCapture, ensureDebugger, execChannel, debuggerCommand, groupCommand, spawnProcess, whichRemote, nodeVersion, tarGz, ensureLspBundle, lspMappers, killGroup, mapPathsIn, forward, unforward, listForwards, shell, search, detect, findFiles, listAll, snapshot, watchPoll,
+  readDir, readFile, writeFile, createFile, createDir, rename, stat, remove, run, killRun, runCapture, ensureDebugger, execChannel, debuggerCommand, groupCommand, spawnProcess, whichRemote, nodeVersion, tarGz, ensureUpload, ensureLspBundle, openStream, remotePython, debugAdapter, lspMappers, killGroup, mapPathsIn, forward, unforward, listForwards, shell, search, detect, findFiles, listAll, snapshot, watchPoll,
   init({ dir, safeStorage } = {}) { dataDir = dir || null; safe = safeStorage || null; },
   register({ ipcMain, broadcast, app }) {
     try { module.exports.init({ dir: app.getPath('userData'), safeStorage: require('electron').safeStorage }); } catch { /* unit tests */ }

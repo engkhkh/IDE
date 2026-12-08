@@ -67,7 +67,7 @@ bus.on('debugStarted', ({ session, name, pid, type }) => {
   const containers = ct ? (ct.compose && typeof CMP !== 'undefined' && CMP.up && CMP.up.containers ? CMP.up.containers.map((c) => c.name) : [ct.container || ct.name].filter(Boolean)) : null;
   // a program on a remote machine (SSH): `ps` there, from the pid the debugger reports
   const remote = typeof isRemotePath === 'function' && isRemotePath(state.root) ? state.root : null;
-  dgStart({ kind: 'debug', name, dapId: session.id, pid: pid || null, containers, remote, extra: { dotnet: type === 'coreclr' && !ct && !remote, node: type === 'pwa-node', container: !!ct, remote: !!remote } });
+  dgStart({ kind: 'debug', name, dapId: session.id, pid: pid || null, containers, remote, extra: { dotnet: type === 'coreclr' && !ct && !remote, node: type === 'pwa-node' && !remote, container: !!ct, remote: !!remote } });
 });
 bus.on('debugEvent', (ev) => {
   const s = DG.s;

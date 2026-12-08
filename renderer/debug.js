@@ -131,9 +131,9 @@ async function resolveLaunchConfig({ stopAtEntry }) {
       config: { type: 'coreclr', request: 'launch', cwd: dirName(csproj), args: [], stopAtEntry: !!stopAtEntry, console: 'internalConsole', justMyCode: true, env: { DOTNET_ENVIRONMENT: 'Development' } }
     };
   }
-  // 3) Python file
+  // 3) Python file (the open JavaScript file wins over a Python project)
   const pyFile = e === 'py' ? file : null;
-  if (pyFile || p.type === 'python') {
+  if (pyFile || (p.type === 'python' && !['js', 'mjs', 'cjs'].includes(e))) {
     const program = pyFile || await firstExisting(['main.py', 'app.py', '__main__.py']);
     if (!program) return { error: 'Open the Python file you want to debug.' };
     const s = state.settings;
@@ -176,8 +176,20 @@ async function startDebugging({ stopAtEntry = false } = {}) {
       if (pre.error) { log(`${pre.error}\n`, 'stderr'); status(pre.error); return; }
       Object.assign(config, pre.patch || {});
     }
+    // a Node.js / Python program in a remote folder (ssh://): its debugger runs on that machine too
+    const rmTarget = config.program || config.cwd || state.root;
+    const rmRoot = typeof isRemotePath === 'function' && !(pre && pre.pipe) && ['pwa-node', 'python'].includes(config.type) && (config.request || 'launch') === 'launch' && isRemotePath(rmTarget)
+      ? (isRemotePath(state.root) && rmTarget.startsWith(state.root) ? state.root : dirName(rmTarget)) : null;
+    if (rmRoot) {
+      // a Python chosen in .nova/launch.json may be a remote path; the local pythonPath setting is not used there
+      const python = config.python && (isRemotePath(config.python) || config.python.startsWith('/') || config.python.startsWith('~')) && config.python !== state.settings.pythonPath ? config.python : null;
+      delete config.python;
+      if (python) config.python = python;
+      pre = { ...(pre || {}), pipe: { ssh: rmRoot, adapter: true, python }, remote: true };
+      log(`Debugging on ${rmParse(rmRoot).host}: the ${config.type === 'python' ? 'Python (debugpy)' : 'Node.js (js-debug)'} debugger runs there\n`, 'info');
+    }
     // Node: the heap snapshot agent for Diagnostic Tools (NODE_OPTIONS --require; js-debug adds its own after it)
-    if (config.type === 'pwa-node' && (config.request || 'launch') === 'launch' && state.settings.nodeHeapAgent !== false) {
+    if (config.type === 'pwa-node' && (config.request || 'launch') === 'launch' && state.settings.nodeHeapAgent !== false && !rmRoot) {
       const he = await api.nodeheap.env().catch(() => null);
       if (he && !he.error) { const env = { ...(config.env || {}) }; env.NODE_OPTIONS = [env.NODE_OPTIONS, he.NODE_OPTIONS].filter(Boolean).join(' '); env.NOVA_HEAP_AGENT = he.NOVA_HEAP_AGENT; config.env = env; }
     }
@@ -232,9 +244,9 @@ window.debugAttach = debugAttach;
 async function createSession(type, parent, cwd, pipe) {
   let res = await api.dap.start({ type, parentId: parent ? parent.id : undefined, cwd, pipe });
   if (res.missing && res.installable) {
-    if (!confirm(`${res.message}\n\nDownload and install it now?`)) { status('Debugger not installed'); return null; }
+    if (!confirm(res.remote ? `${res.message}\n\nInstall it there now?` : `${res.message}\n\nDownload and install it now?`)) { status('Debugger not installed'); return null; }
     showPanel('output');
-    const inst = await api.dap.install(type);
+    const inst = await api.dap.install(type, res.remote ? pipe : undefined);
     log(`${inst.output}\n`, inst.ok ? 'info' : 'stderr');
     if (!inst.ok) { status('Debugger install failed (see Output)'); return null; }
     res = await api.dap.start({ type, cwd, pipe });

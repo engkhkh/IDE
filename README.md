@@ -344,6 +344,18 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Debugging Node.js and Python on the remote machine (Phase 37)
+
+- **F5 on a `.js` or `.py` file in a remote folder** debugs it there: breakpoints, stepping (into other remote files —
+  they open in the editor), locals, Watch and the Immediate window, the call stack and the program's output, as for
+  local programs. The program runs as your user on that machine.
+- **Node.js:** needs Node.js 18 or later there. The first time, Nova copies its Node.js debugger (js-debug, about
+  1 MB compressed) to `~/.nova-ide/js-debug-<version>` on that machine; DAP goes through the SSH connection.
+- **Python:** uses the folder's `.venv` / `venv` (else `python3` on the PATH, or `"python"` in `.nova/launch.json`).
+  If debugpy isn't installed for that Python, Nova offers to install it there with pip (into the venv, or `--user`).
+- **Stop (Shift+F5)** ends the program and the debugger there. Diagnostic Tools shows the remote program's memory.
+- `.nova/launch.json` configurations of type `node` / `python` with remote paths work the same way.
+
 ## IntelliSense in remote folders (Phase 36)
 
 - **The language servers run on the remote machine**, next to the code, so completion, hover, signature help,
@@ -389,7 +401,8 @@ or macOS machine you can reach with SSH — a build server, a VM, a cloud box:
 - **Solution Explorer** reads the remote `.sln` and projects; adding projects and NuGet packages runs `dotnet` there.
 - The status bar shows **🖧 SSH: user@host**; if the connection drops it says so, and a click reconnects. Remote
   folders appear in *Open Recent* and reconnect silently with what worked last time.
-- Debugging, line staging and file watching work there since 0.35, IntelliSense since 0.36.
+- .NET debugging, line staging and file watching work there since 0.35, IntelliSense since 0.36, Node.js and
+  Python debugging since 0.37.
 
 ## Publish to a container registry (Phase 33)
 

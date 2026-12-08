@@ -100,10 +100,21 @@ async function resolveAdapter(type) {
 }
 
 // ---------------- installing ----------------
-async function install(type) {
+async function install(type, pipe) {
   const a = ADAPTERS[type];
   const progress = (text) => send('dap:installProgress', { type, text });
   if (!a) return { ok: false, output: 'unknown debugger' };
+  // debugpy for a Python on the remote machine: pip there (js-debug is downloaded here, then copied there)
+  if (pipe && pipe.ssh && type === 'python') {
+    const remote = require('./remote');
+    const d = await remote.debugAdapter(pipe.ssh, 'python', { python: pipe.python }).catch((e) => ({ error: e.message }));
+    if (d.error) return { ok: false, output: d.error };
+    if (!d.missing) return { ok: true, output: 'debugpy is already installed there' };
+    progress(d.install.command);
+    const r = await remote.runCapture(pipe.ssh, d.install.command).catch((e) => ({ ok: false, stdout: '', stderr: e.message }));
+    const again = r.ok ? await remote.debugAdapter(pipe.ssh, 'python', { python: pipe.python }).catch(() => ({})) : {};
+    return { ok: r.ok && again.kind === 'stdio', output: `${r.stdout}${r.stderr}`.trim() + (r.ok && again.kind === 'stdio' ? `\n${again.name} installed` : '') };
+  }
   if (a.pip) {
     const s = await settings.read();
     const py = findPython(s);
@@ -192,10 +203,20 @@ async function start({ type, parentId, cwd, pipe }, owner = 0) {
     if (!parent || !parent.port) throw new Error('parent debug session is gone');
     rec.port = parent.port;
     rec.parentId = parentId;
+    if (parent.ssh) {
+      // the parent's js-debug server runs on the remote machine: another stream to it through the SSH connection
+      const stream = await require('./remote').openStream(parent.ssh, parent.port);
+      Object.assign(rec, { ssh: parent.ssh, mapOut: parent.mapOut, mapIn: parent.mapIn, socket: stream });
+      attachFraming(id, stream);
+      stream.on('close', () => closed(id, { code: 0 }));
+      return { id };
+    }
     await connect(id, parent.port);
     return { id };
   }
 
+  // Node.js / Python programs in a remote folder: js-debug / debugpy run on that machine
+  if (pipe && pipe.ssh && pipe.adapter) return startRemoteAdapter(id, rec, type, pipe);
   // the debugger runs on a remote machine (ssh://...): its stdin / stdout over an SSH channel, paths mapped both ways
   if (pipe && pipe.ssh) {
     const remote = require('./remote');
@@ -246,6 +267,51 @@ async function start({ type, parentId, cwd, pipe }, owner = 0) {
   return { id, name: r.name };
 }
 
+// js-debug here (downloaded once, like for local programs): its folder is what gets copied to the remote machine
+async function localJsDebugDir() {
+  const r = await resolveAdapter('pwa-node');
+  return r.ok ? path.dirname(path.dirname(r.spec.args[0])) : null;
+}
+async function startRemoteAdapter(id, rec, type, pipe) {
+  const remote = require('./remote');
+  const fail = (o) => { sessions.delete(id); return o; };
+  let a;
+  try {
+    const jsDebugDir = type === 'pwa-node' ? await localJsDebugDir() : null;
+    if (type === 'pwa-node' && !jsDebugDir) return fail({ error: `${ADAPTERS['pwa-node'].missing} Nova copies it to the remote machine.`, message: `${ADAPTERS['pwa-node'].missing} Nova copies it to the remote machine.`, missing: true, installable: true, name: ADAPTERS['pwa-node'].name });
+    a = await remote.debugAdapter(pipe.ssh, type, { jsDebugDir, jsDebugVersion: JS_DEBUG_VERSION, python: pipe.python, onLog: (text) => send('remote:log', { text }) });
+  } catch (e) { return fail({ error: `Could not start the debugger on the remote machine: ${e.message}` }); }
+  if (a.error) return fail({ error: a.error });
+  if (a.missing) return fail({ error: a.message, message: a.message, missing: true, installable: true, remote: true, name: a.name });
+  const prefix = remote.parseUri(pipe.ssh).prefix;
+  Object.assign(rec, { ssh: pipe.ssh, mapOut: (json) => remote.toRemotePaths(json), mapIn: (msg) => remote.mapPathsIn(msg, prefix) });
+  const proc = remote.spawnProcess(pipe.ssh, a.command);
+  rec.rproc = proc;
+  proc.stderr.on('data', (d) => { const t = String(d); rec.stderr = (rec.stderr + t).slice(-8000); send('dap:log', { id, text: t }); });
+  proc.on('error', (e) => closed(id, { code: -1, error: e.message }));
+  proc.on('exit', (code) => closed(id, { code }));
+  if (a.kind === 'stdio') {
+    rec.pipe = true;
+    rec.channel = { write: (d) => proc.stdin.write(d), close: () => proc.kill() };
+    attachFraming(id, proc.stdout);
+    return { id, name: a.name };
+  }
+  // js-debug's server: it prints the port it listens on there; DAP goes through an SSH stream to that port
+  try {
+    rec.port = await new Promise((resolve, reject) => {
+      let out = '';
+      const t = setTimeout(() => reject(new Error(`the debug server did not start there: ${out || rec.stderr}`)), 30000);
+      proc.stdout.on('data', (d) => { out += String(d); const m = /listening at [^:\s]+:(\d+)/i.exec(out); if (m) { clearTimeout(t); resolve(+m[1]); } });
+      proc.on('exit', () => { clearTimeout(t); reject(new Error(`the debug server ended there: ${rec.stderr || out}`)); });
+    });
+    const stream = await remote.openStream(pipe.ssh, rec.port);
+    rec.socket = stream;
+    attachFraming(id, stream);
+    stream.on('close', () => closed(id, { code: 0 }));
+  } catch (e) { proc.kill(); return fail({ error: `Could not start the debugger on the remote machine: ${e.message}` }); }
+  return { id, name: a.name };
+}
+
 function write(id, msg) {
   const rec = sessions.get(id);
   if (!rec || rec.closed) return false;
@@ -269,11 +335,13 @@ function kill(id) {
       const j = JSON.stringify({ seq: 999999, type: 'request', command: 'disconnect', arguments: { terminateDebuggee: true } });
       rec.channel.write(`Content-Length: ${Buffer.byteLength(j)}\r\n\r\n${j}`);
       setTimeout(() => {
-        if (rec.remotePid) require('./remote').killGroup(rec.ssh, rec.remotePid).catch(() => {});
+        if (rec.remotePid && !rec.rproc) require('./remote').killGroup(rec.ssh, rec.remotePid).catch(() => {});
         try { rec.channel.close(); } catch {}
       }, 500);
     }
   } catch {}
+  // js-debug's server on the remote machine (root session): end its process group there (the program is in it)
+  if (rec.rproc && !rec.channel) setTimeout(() => rec.rproc.kill(), 300);
   if (rec.proc && rec.proc.exitCode === null) {
     try { if (isWin) spawn('taskkill', ['/pid', String(rec.proc.pid), '/T', '/F'], { windowsHide: true }); else rec.proc.kill(); } catch {}
   }
@@ -289,7 +357,11 @@ function adapterPid(id) {
 }
 
 // the remote debugger's pid on its machine (ssh sessions; the program runs under it)
-function remotePid(id) { const rec = sessions.get(id); return rec ? rec.remotePid || null : null; }
+function remotePid(id) {
+  const rec = sessions.get(id);
+  if (!rec) return null;
+  return rec.remotePid || (rec.rproc && rec.rproc.pid) || (rec.parentId ? remotePid(rec.parentId) : null);
+}
 module.exports = {
   adapterPid, resolveAdapter, remotePid,
   ADAPTERS,
@@ -299,7 +371,7 @@ module.exports = {
     ipcMain.on('dap:send', (_e, id, msg) => write(id, msg));
     ipcMain.handle('dap:kill', (_e, id) => kill(id));
     ipcMain.handle('dap:resolve', (_e, type) => resolveAdapter(type));
-    ipcMain.handle('dap:install', (_e, type) => install(type));
+    ipcMain.handle('dap:install', (_e, type, pipe) => install(type, pipe));
     // run a command and capture its output (used for "dotnet msbuild -getProperty:TargetPath")
     ipcMain.handle('proc:capture', (_e, command, cwd) => {
       const remote = require('./remote');
