@@ -970,3 +970,16 @@ body.theme-hc .tab.active { outline: 1px solid var(--accent); }
 .xl-table tr.xl-todo .xl-target { border-color: #d29922; } .xl-target.xl-bad { border-color: var(--err) !important; background: rgba(248, 81, 73, .1); }
 .xl-opt { font-size: 12px; display: flex; align-items: center; gap: 3px; }
 .xl-bar { display: inline-block; width: 90px; height: 6px; background: var(--bg2); border-radius: 3px; overflow: hidden; } #xlProgress { display: block; height: 100%; background: #3fb950; width: 0; }
+
+#platform { margin-left: 4px; }
+.cm-dlg .dlg-body { min-width: 720px; }
+.cm-top { display: flex; gap: 24px; margin-bottom: 10px; flex-wrap: wrap; }
+.cm-inline { border: 1px solid var(--border); padding: 8px 10px; margin-bottom: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.cm-edit-row { display: flex; gap: 8px; align-items: center; width: 100%; }
+.cm-edit-name { min-width: 160px; }
+.cm-grid { width: 100%; border-collapse: collapse; }
+.cm-grid th { text-align: left; font-weight: 600; border-bottom: 1px solid var(--border); padding: 4px 6px; }
+.cm-grid td { padding: 3px 6px; }
+.cm-grid td.cm-c { text-align: center; }
+.cm-msg { min-height: 1.2em; margin-top: 8px; }
+.pd-list { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; max-height: 50vh; overflow: auto; }

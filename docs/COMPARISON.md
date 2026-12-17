@@ -69,7 +69,7 @@ Legend: ✅ has it · ◐ partly · ❌ no · **new** = added to Nova in Phase 2
 
 Phase 21 added everything marked **new** above. Each has unit tests and end-to-end checks in the packaged app.
 
-Still missing after 0.38.0:
+Still missing after 0.39.0:
 
 1. **Remote development**: since 0.34.0 a folder on another machine opens over SSH (files over SFTP; builds, runs, the
    terminal, Git and Find in Files run there). Since 0.35.0 .NET programs are debugged there too (netcoredbg over SSH,
@@ -100,8 +100,9 @@ Chat, Containers window, Database Explorer (SQLite) and Settings Sync.
 | Project Build Order | ✅ **0.38** (from the project references; circular references reported) |
 | Sync with Active Document (Ctrl+[, S) | ✅ **0.38** |
 | Add New / Existing Project, Add Class / New Item, Reference Manager, NuGet, Set as Startup Project, Edit Project File | ✅ (earlier phases) |
-| Configuration Manager (per-project configuration / platform, "Build" checkbox) | ❌ Debug / Release for the whole solution only |
-| Project Dependencies editing (solution-level build dependencies without references) | ❌ shown read-only through references |
+| Configuration Manager (per-project configuration / platform, "Build" checkbox, new / rename / remove solution configurations and platforms, active platform box) | ✅ **0.39** (.sln and .slnx; F5 builds the startup project with its mapped configuration) |
+| Project Dependencies (solution-level build dependencies without references) | ✅ **0.39** (circular dependencies refused; Build Order follows them) |
+| Deploy checkbox in Configuration Manager | ❌ read and kept, not editable |
 | Scope to This / New Solution Explorer View, multi-select in the tree | ❌ |
 | Properties pages for Debug / Signing / Resources / Code Analysis, conditional (per-configuration) values | ❌ (edit the project file) |
 | Shared projects (.shproj), Connected Services, Class View, Property Manager (C++) | ❌ |

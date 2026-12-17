@@ -109,13 +109,16 @@ async function resolveLaunchConfig({ stopAtEntry }) {
   if (p.type === 'dotnet' && (!file || !['py', 'js', 'mjs', 'cjs'].includes(e) || !isUnder(file))) {
     if (!p.startup) return { error: 'No runnable .NET project (.csproj with OutputType Exe) found.' };
     const csproj = p.startup;
-    const cfgName = $('#config').value || 'Debug';
+    // the project's configuration / platform in the active solution configuration (Configuration Manager)
+    const pb = typeof cmProjectBuild === 'function' ? cmProjectBuild(csproj) : { cfg: $('#config').value || 'Debug', plat: null };
+    const cfgName = pb.cfg;
+    const platArg = pb.plat ? ` -p:Platform=${pb.plat}` : '';
     return {
       name: baseName(csproj).replace(/\.\w+proj$/i, ''),
       preLaunch: async () => {
-        const code = await exec('build', `dotnet build "${csproj}" -c ${cfgName}`);
+        const code = await exec('build', `dotnet build "${csproj}" -c ${cfgName}${platArg}`);
         if (code !== 0) return { error: code === null ? 'Build could not start.' : 'Build failed. Fix the errors and try again.' };
-        const r = await api.capture(`dotnet msbuild "${csproj}" -getProperty:TargetPath -p:Configuration=${cfgName}`, dirName(csproj));
+        const r = await api.capture(`dotnet msbuild "${csproj}" -getProperty:TargetPath -p:Configuration=${cfgName}${platArg}`, dirName(csproj));
         const target = (r.stdout || '').trim().split(/\r?\n/).filter(Boolean).pop();
         if (!r.ok || !target) return { error: `Could not find the built program: ${r.stderr || r.stdout}` };
         // Properties/launchSettings.json: URLs, environment, arguments, working folder, browser (like Visual Studio)

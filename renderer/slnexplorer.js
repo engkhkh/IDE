@@ -301,7 +301,7 @@ function seBuildOrder() {
     if (state2.get(p) === 2) return;
     if (state2.get(p) === 1) { cycle = cycle || [...trail, p].map((x) => x.name).join(' → '); return; }
     state2.set(p, 1);
-    for (const ref of (p.info && p.info.references) || []) { const d = projectByPath(ref); if (d && !d.unloaded) visit(d, [...trail, p]); }
+    for (const ref of [...((p.info && p.info.references) || []), ...(p.deps || [])]) { const d = projectByPath(ref); if (d && !d.unloaded) visit(d, [...trail, p]); }
     state2.set(p, 2);
     order.push(p);
   };
@@ -313,7 +313,7 @@ commands.projectBuildOrder = () => {
   const { order, cycle } = seBuildOrder();
   const list = h('ol', { class: 'pp-order' });
   for (const p of order) {
-    const deps = ((p.info && p.info.references) || []).map((r) => projectByPath(r)).filter(Boolean);
+    const deps = [...new Set([...((p.info && p.info.references) || []), ...(p.deps || [])].map((r) => projectByPath(r)).filter(Boolean))];
     list.appendChild(h('li', {}, h('b', {}, p.name), deps.length ? h('span', { class: 'dlg-desc' }, ` — depends on ${deps.map((d) => `${d.name}${d.unloaded ? ' (unloaded)' : ''}`).join(', ')}`) : null));
   }
   const unloaded = projects().filter((p) => p.unloaded);

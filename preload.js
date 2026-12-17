@@ -100,7 +100,8 @@ contextBridge.exposeInMainWorld('ide', {
     exclude: invoke('proj:exclude'),
     rename: invoke('proj:rename'),
     userSecrets: invoke('proj:userSecrets'),
-    writeFilter: invoke('sln:writeFilter')
+    writeFilter: invoke('sln:writeFilter'),
+    saveConfig: invoke('sln:saveConfig')
   },
   nuget: {
     search: invoke('nuget:search'),

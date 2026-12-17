@@ -230,6 +230,7 @@ const MENU = [
     { label: 'Load All Projects', cmd: 'loadAllProjects' },
     { label: 'Rename Project...', cmd: 'renameProject' },
     { label: 'Save As Solution Filter...', cmd: 'saveSolutionFilter' },
+    { label: 'Project Dependencies...', cmd: 'projectDependencies' },
     { label: 'Project Build Order...', cmd: 'projectBuildOrder' },
     '-',
     { label: 'Switch Solution Explorer View (Solution / Folder)', cmd: 'toggleSolutionView' },
@@ -240,7 +241,9 @@ const MENU = [
     { label: 'Build Solution', key: 'Ctrl+Shift+B', cmd: 'build' },
     { label: 'Rebuild Solution', cmd: 'rebuild' },
     { label: 'Publish...', cmd: 'publish' },
-    { label: 'Clean Solution', cmd: 'clean' }
+    { label: 'Clean Solution', cmd: 'clean' },
+    '-',
+    { label: 'Configuration Manager...', cmd: 'configurationManager' }
   ]],
   ['&Debug', [
     { label: 'Start Debugging', key: 'F5', cmd: 'debugStart' },

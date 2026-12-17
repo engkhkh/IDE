@@ -94,11 +94,16 @@ async function loadSolution(preferred) {
 
 function renderConfigs() {
   const sel = $('#config');
-  const cur = sel.value;
+  // the active configuration / platform are remembered per solution (Visual Studio keeps them in the .suo)
+  const saved = SOL.model && SOL.model.path ? load(`slnConfig:${SOL.model.path}`, null) : null;
+  const cur = (saved && saved.cfg) || sel.dataset.last || sel.value;
   const list = (SOL.model && SOL.model.configurations) || ['Debug', 'Release'];
   sel.innerHTML = '';
-  for (const c of list) { const o = document.createElement('option'); o.textContent = c; sel.appendChild(o); }
+  for (const c of list) { const o = document.createElement('option'); o.textContent = c; o.value = c; sel.appendChild(o); }
+  if (SOL.model && SOL.model.path) { const o = document.createElement('option'); o.textContent = 'Configuration Manager...'; o.value = '__cm'; sel.appendChild(o); }
   sel.value = list.includes(cur) ? cur : list[0];
+  sel.dataset.last = sel.value;
+  if (typeof cmRenderPlatforms === 'function') cmRenderPlatforms(saved);
 }
 
 async function reloadSolution() {
@@ -306,7 +311,9 @@ function solutionMenu(x, y) {
     { label: 'Load All Projects', run: () => seSetUnloaded(projects(), false), disabled: !anyUnloaded },
     { label: 'Unload All Projects', run: () => seSetUnloaded(loadedProjects(), true), disabled: !loadedProjects().length },
     { label: 'Save As Solution Filter...', run: () => commands.saveSolutionFilter(), disabled: !target },
+    { label: 'Project Dependencies...', run: () => commands.projectDependencies(), disabled: !target },
     { label: 'Project Build Order...', run: () => commands.projectBuildOrder() },
+    { label: 'Configuration Manager...', run: () => commands.configurationManager(), disabled: !target },
     '-',
     { label: 'Open in Terminal', run: () => window.openTerminalAt(state.root) },
     { label: 'Open Folder in File Explorer', run: () => api.reveal(target || state.root) },
@@ -338,6 +345,7 @@ function projectMenu(x, y, p) {
     { label: 'Unload All Projects Except This', run: () => seSetUnloaded(projects().filter((x) => x !== p && !x.unloaded), true), disabled: loadedProjects().length < 2 },
     ...seDependencyItems(p),
     { label: 'Rename', run: () => seRenameProject(p) },
+    { label: 'Build Dependencies > Project Dependencies...', run: () => commands.projectDependencies(p.path), disabled: !SOL.model.path },
     { label: 'Open in Terminal', run: () => window.openTerminalAt(dirName(p.path)) },
     { label: 'Open Folder in File Explorer', run: () => api.reveal(p.path) },
     { label: 'Copy Full Path', run: () => navigator.clipboard.writeText(p.path) },

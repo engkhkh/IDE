@@ -151,6 +151,8 @@ const COMMAND_LIST = [
   ['renameProject', 'Project: Rename Project...', ''],
   ['saveSolutionFilter', 'Solution: Save As Solution Filter...', ''],
   ['projectBuildOrder', 'Solution: Project Build Order...', ''],
+  ['projectDependencies', 'Solution: Project Dependencies...', ''],
+  ['configurationManager', 'Build: Configuration Manager...', ''],
   ['toggleShowAllFiles', 'Solution Explorer: Show All Files', ''],
   ['syncActiveDocument', 'Solution Explorer: Sync with Active Document', 'Ctrl+[, S'],
   ['showTestExplorer', 'Test: Test Explorer', 'Ctrl+E, T'],

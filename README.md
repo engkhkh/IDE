@@ -344,6 +344,19 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Configuration Manager and Project Dependencies (Phase 39)
+
+- **Configuration Manager** (Build ▸ Configuration Manager..., or the last entry of the Debug / Release box): for the
+  active solution configuration and platform, choose per project the configuration and platform it builds with and
+  whether it builds at all; add solution configurations (copying another one's settings, optionally creating project
+  configurations) and platforms (x64, ARM64, ...), rename and remove them. Saved in the .sln or .slnx the way Visual
+  Studio writes it.
+- **The platform box** next to Debug / Release: Build Solution builds the chosen configuration *and* platform; F5
+  builds the startup project with the configuration / platform it maps to. Both are remembered per solution.
+- **Project Dependencies** (Project ▸ Project Dependencies..., or right-click): build-order dependencies between projects
+  that don't reference each other (project references are shown, fixed); circular dependencies are refused, and
+  Project Build Order follows them.
+
 ## Solution Explorer like Visual Studio's (Phase 38)
 
 - **Unload / Reload Project** (right-click a project): an unloaded project shows as *Name (unloaded)*, is not built,

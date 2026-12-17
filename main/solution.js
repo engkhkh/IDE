@@ -53,9 +53,36 @@ function parseSln(text, slnPath) {
     }
   }
   const configs = [];
+  const solutionConfigs = [];
   const cfg = /GlobalSection\(SolutionConfigurationPlatforms\)[^\n]*\n([\s\S]*?)EndGlobalSection/i.exec(text);
-  if (cfg) for (const line of cfg[1].split(/\r?\n/)) { const c = /^\s*([^=|]+)\|/.exec(line); if (c && !configs.includes(c[1].trim())) configs.push(c[1].trim()); }
-  return { items, configurations: configs.length ? configs : ['Debug', 'Release'] };
+  if (cfg) for (const line of cfg[1].split(/\r?\n/)) {
+    const c = /^\s*([^=|]+)\|([^=]+?)\s*=/.exec(line);
+    if (!c) continue;
+    if (!configs.includes(c[1].trim())) configs.push(c[1].trim());
+    solutionConfigs.push(`${c[1].trim()}|${c[2].trim()}`);
+  }
+  // Configuration Manager: per project and solution configuration, the project's configuration|platform and Build / Deploy
+  const byId = new Map(items.filter((i) => i.type === 'project').map((i) => [i.id, i]));
+  for (const i of byId.values()) { i.cfgMap = {}; i.deps = []; }
+  const pc = /GlobalSection\(ProjectConfigurationPlatforms\)[^\n]*\n([\s\S]*?)EndGlobalSection/i.exec(text);
+  if (pc) for (const line of pc[1].split(/\r?\n/)) {
+    const c = /^\s*\{([0-9A-Fa-f-]+)\}\.(.+?)\.(ActiveCfg|Build\.0|Deploy\.0)\s*=\s*(.+?)\s*$/.exec(line);
+    const it = c && byId.get(c[1].toUpperCase());
+    if (!it) continue;
+    const e = it.cfgMap[c[2]] || (it.cfgMap[c[2]] = { cfg: '', plat: '', build: false, deploy: false });
+    const [pcfg, pplat = ''] = c[4].split('|');
+    if (c[3] === 'ActiveCfg') { e.cfg = pcfg; e.plat = pplat; } else if (c[3] === 'Build.0') e.build = true; else e.deploy = true;
+    if (!e.cfg) { e.cfg = pcfg; e.plat = pplat; }
+  }
+  // Project Dependencies (build order without a project reference)
+  const blockRe = /^Project\("\{[0-9A-F-]+\}"\)\s*=\s*"[^"]*",\s*"[^"]*",\s*"\{([0-9A-F-]+)\}"[^\n]*\n([\s\S]*?)^EndProject/gim;
+  while ((m = blockRe.exec(text))) {
+    const it = byId.get(m[1].toUpperCase());
+    const dep = /ProjectSection\(ProjectDependencies\)[^\n]*\n([\s\S]*?)EndProjectSection/i.exec(m[2]);
+    if (!it || !dep) continue;
+    for (const d of dep[1].matchAll(/\{([0-9A-Fa-f-]+)\}\s*=/g)) { const t = byId.get(d[1].toUpperCase()); if (t) it.deps.push(t.path); }
+  }
+  return { items, configurations: configs.length ? configs : ['Debug', 'Release'], solutionConfigs: solutionConfigs.length ? solutionConfigs : ['Debug|Any CPU', 'Release|Any CPU'] };
 }
 
 // ---------------- .slnx (XML format, .NET 9+) ----------------
@@ -64,14 +91,20 @@ function parseSlnx(text, slnPath) {
   const items = [];
   const stack = []; // open <Folder> ids
   const configs = [];
-  const tagRe = /<(\/?)(Folder|Project|BuildType)\b([^>]*?)(\/?)>/gi;
+  const platforms = [];
+  const tagRe = /<(\/?)(Folder|Project|BuildType|Platform|Build|Deploy|BuildDependency)\b([^>]*?)(\/?)>/gi;
   const attr = (s, n) => { const a = new RegExp(`\\b${n}\\s*=\\s*"([^"]*)"`, 'i').exec(s); return a ? xmlUnescape(a[1]) : null; };
   let m;
+  let proj = null; // the open <Project> (its configuration rules and build dependencies)
   while ((m = tagRe.exec(text))) {
     const [, closing, tag, attrs, selfClosing] = m;
     const t = tag.toLowerCase();
+    if (!closing && proj && ['buildtype', 'platform', 'build', 'deploy'].includes(t)) { proj.rules.push({ kind: t, solution: attr(attrs, 'Solution') || '*|*', project: attr(attrs, 'Project') || '' }); continue; }
+    if (!closing && proj && t === 'builddependency') { const d = attr(attrs, 'Project'); if (d) proj.depRels.push(d); continue; }
     if (t === 'buildtype') { const n = attr(attrs, 'Name'); if (n && !configs.includes(n)) configs.push(n); continue; }
-    if (closing) { if (t === 'folder') stack.pop(); continue; }
+    if (t === 'platform') { const n = attr(attrs, 'Name'); if (n && !platforms.includes(n)) platforms.push(n); continue; }
+    if (t === 'build' || t === 'deploy' || t === 'builddependency') continue;
+    if (closing) { if (t === 'folder') stack.pop(); if (t === 'project') proj = null; continue; }
     if (t === 'folder') {
       const full = attr(attrs, 'Name') || '/';
       const name = full.split('/').filter(Boolean).pop() || full;
@@ -84,10 +117,43 @@ function parseSlnx(text, slnPath) {
       const rel = attr(attrs, 'Path');
       if (!rel) continue;
       const p = rp.resolve(dir, rel);
-      items.push({ type: 'project', name: path.basename(p).replace(/\.\w+$/, ''), id: rel.toUpperCase(), parent: stack.length ? stack[stack.length - 1] : null, path: p, lang: langOf(rel) });
+      const it = { type: 'project', name: path.basename(p).replace(/\.\w+$/, ''), id: rel.toUpperCase(), parent: stack.length ? stack[stack.length - 1] : null, path: p, lang: langOf(rel), rules: [], depRels: [] };
+      items.push(it);
+      if (!selfClosing) proj = it;
     }
   }
-  return { items, configurations: configs.length ? configs : ['Debug', 'Release'] };
+  const buildTypes = configs.length ? configs : ['Debug', 'Release'];
+  const plats = platforms.length ? platforms : ['Any CPU'];
+  const solutionConfigs = [];
+  for (const b of buildTypes) for (const pl of plats) solutionConfigs.push(`${b}|${pl}`);
+  for (const it of items.filter((i) => i.type === 'project')) {
+    it.cfgMap = slnxMap(it.rules, solutionConfigs);
+    it.deps = it.depRels.map((r) => rp.resolve(dir, r));
+    delete it.rules; delete it.depRels;
+  }
+  return { items, configurations: buildTypes, solutionConfigs };
+}
+// .slnx rules ("Release|*", "*|x64", "Debug|Any CPU"; later rules win) -> the same per-configuration map as a .sln
+const slnxMatch = (pattern, sc) => {
+  const [pb, pp = '*'] = pattern.split('|');
+  const [b, pl] = sc.split('|');
+  return (pb === '*' || pb.toLowerCase() === b.toLowerCase()) && (pp === '*' || pp.toLowerCase() === pl.toLowerCase());
+};
+function slnxMap(rules, solutionConfigs) {
+  const map = {};
+  for (const sc of solutionConfigs) {
+    const [b] = sc.split('|');
+    const e = { cfg: b, plat: 'Any CPU', build: true, deploy: false };
+    for (const r of rules) {
+      if (!slnxMatch(r.solution, sc)) continue;
+      if (r.kind === 'buildtype') e.cfg = r.project;
+      else if (r.kind === 'platform') e.plat = r.project;
+      else if (r.kind === 'build') e.build = !/^false$/i.test(r.project);
+      else if (r.kind === 'deploy') e.deploy = !/^false$/i.test(r.project);
+    }
+    map[sc] = e;
+  }
+  return map;
 }
 
 // ---------------- project files ----------------
@@ -406,6 +472,126 @@ async function userSecrets(projPath) {
   return { id, file, created };
 }
 
+// ---------------- Configuration Manager / Project Dependencies: writing them back ----------------
+// cm = { solutionConfigs: ['Debug|Any CPU', ...], projects: { <project path>: { map: { 'Debug|Any CPU': { cfg, plat, build, deploy } }, deps: [<project path>] } } }
+function slnProjects(text, slnPath) {
+  const out = [];
+  const re = /^Project\("\{([0-9A-F-]+)\}"\)\s*=\s*"([^"]*)",\s*"([^"]*)",\s*"\{([0-9A-F-]+)\}"/gim;
+  let m;
+  while ((m = re.exec(text))) if (m[1].toUpperCase() !== FOLDER_GUID) out.push({ guid: m[4].toUpperCase(), path: rp.resolve(rp.dirname(slnPath), m[3]) });
+  return out;
+}
+const samePathKey = (p) => String(p).replace(/\\/g, '/').toLowerCase();
+function setGlobalSection(text, name, when, lines, eol) {
+  const body = lines.map((l) => `\t\t${l}${eol}`).join('');
+  const re = new RegExp(`(\\t?GlobalSection\\(${name}\\)[^\\r\\n]*\\r?\\n)[\\s\\S]*?(\\t?EndGlobalSection)`, 'i');
+  if (re.test(text)) return text.replace(re, (all, head, end) => (lines.length ? `${head}${body}${end}` : '\u0000DROP\u0000')).replace(/[ \t]*\u0000DROP\u0000[ \t]*\r?\n?/, '');
+  if (!lines.length) return text;
+  const section = `\tGlobalSection(${name}) = ${when}${eol}${body}\tEndGlobalSection${eol}`;
+  if (!/^Global\s*$/m.test(text)) return `${text.replace(/\s*$/, '')}${eol}Global${eol}${section}EndGlobal${eol}`;
+  // SolutionConfigurationPlatforms goes first in Global; ProjectConfigurationPlatforms after it (or after SolutionProperties)
+  if (name === 'SolutionConfigurationPlatforms') return text.replace(/^(Global[ \t]*\r?\n)/m, `$1${section}`);
+  const after = /\tGlobalSection\((SolutionConfigurationPlatforms)\)[\s\S]*?EndGlobalSection[ \t]*\r?\n/i.exec(text);
+  return after ? text.slice(0, after.index + after[0].length) + section + text.slice(after.index + after[0].length) : text.replace(/^(Global[ \t]*\r?\n)/m, `$1${section}`);
+}
+function writeSlnConfig(text, slnPath, cm) {
+  const eol = eolOf(text);
+  const projs = slnProjects(text, slnPath);
+  const find = (p) => cm.projects[Object.keys(cm.projects).find((k) => samePathKey(k) === samePathKey(p))];
+  text = setGlobalSection(text, 'SolutionConfigurationPlatforms', 'preSolution', cm.solutionConfigs.map((sc) => `${sc} = ${sc}`), eol);
+  const lines = [];
+  for (const p of projs) {
+    const pm = find(p.path);
+    if (!pm || !pm.map) continue;
+    for (const sc of cm.solutionConfigs) {
+      const e = pm.map[sc];
+      if (!e) continue;
+      const v = `${e.cfg}|${e.plat || 'Any CPU'}`;
+      lines.push(`{${p.guid}}.${sc}.ActiveCfg = ${v}`);
+      if (e.build) lines.push(`{${p.guid}}.${sc}.Build.0 = ${v}`);
+      if (e.deploy) lines.push(`{${p.guid}}.${sc}.Deploy.0 = ${v}`);
+    }
+  }
+  text = setGlobalSection(text, 'ProjectConfigurationPlatforms', 'postSolution', lines, eol);
+  // dependencies: ProjectSection(ProjectDependencies) inside each Project block
+  return text.replace(/^(Project\("\{[0-9A-F-]+\}"\)\s*=\s*"[^"]*",\s*"[^"]*",\s*"\{([0-9A-F-]+)\}"[^\r\n]*\r?\n)([\s\S]*?)^(EndProject)/gim, (all, head, guid, body, end) => {
+    const me = projs.find((x) => x.guid === guid.toUpperCase());
+    const pm = me && find(me.path);
+    if (!pm || !pm.deps) return all;
+    const rest = body.replace(/\tProjectSection\(ProjectDependencies\)[\s\S]*?EndProjectSection[ \t]*\r?\n/i, '');
+    const guids = pm.deps.map((d) => (projs.find((x) => samePathKey(x.path) === samePathKey(d)) || {}).guid).filter(Boolean);
+    const sec = guids.length ? `\tProjectSection(ProjectDependencies) = postProject${eol}${guids.map((g) => `\t\t{${g}} = {${g}}${eol}`).join('')}\tEndProjectSection${eol}` : '';
+    return `${head}${sec}${rest}${end}`;
+  });
+}
+// .slnx: <Configurations> + per project <BuildType/Platform/Build/Deploy Solution=".." Project=".."/> rules (compacted with *)
+// and <BuildDependency Project=".."/>, like `dotnet sln migrate` / Visual Studio write them
+function slnxRules(map, solutionConfigs) {
+  const bts = [...new Set(solutionConfigs.map((s) => s.split('|')[0]))];
+  const pls = [...new Set(solutionConfigs.map((s) => s.split('|')[1]))];
+  const rules = [];
+  const add = (kind, valueOf, dflt) => {
+    const diff = solutionConfigs.filter((sc) => map[sc] && valueOf(map[sc], sc) !== dflt(sc));
+    if (!diff.length) return;
+    const val = (sc) => valueOf(map[sc], sc);
+    const done = new Set();
+    // the same value for every solution configuration
+    const vals = new Set(diff.map(val));
+    if (diff.length === solutionConfigs.length && vals.size === 1) { rules.push({ kind, solution: null, project: val(diff[0]) }); return; }
+    for (const b of bts) { // "Release|*"
+      const row = pls.map((pl) => `${b}|${pl}`).filter((sc) => solutionConfigs.includes(sc));
+      if (row.length > 1 && row.every((sc) => diff.includes(sc) && val(sc) === val(row[0]))) { rules.push({ kind, solution: `${b}|*`, project: val(row[0]) }); row.forEach((sc) => done.add(sc)); }
+    }
+    for (const pl of pls) { // "*|x64"
+      const col = bts.map((b) => `${b}|${pl}`).filter((sc) => solutionConfigs.includes(sc) && !done.has(sc));
+      const full = bts.map((b) => `${b}|${pl}`).filter((sc) => solutionConfigs.includes(sc));
+      if (full.length > 1 && col.length === full.length && col.every((sc) => diff.includes(sc) && val(sc) === val(col[0]))) { rules.push({ kind, solution: `*|${pl}`, project: val(col[0]) }); col.forEach((sc) => done.add(sc)); }
+    }
+    for (const sc of diff) if (!done.has(sc)) rules.push({ kind, solution: sc, project: val(sc) });
+  };
+  add('BuildType', (e) => e.cfg, (sc) => sc.split('|')[0]);
+  add('Platform', (e) => e.plat || 'Any CPU', () => 'Any CPU');
+  add('Build', (e) => (e.build ? 'true' : 'false'), () => 'true');
+  add('Deploy', (e) => (e.deploy ? 'true' : 'false'), () => 'false');
+  return rules;
+}
+function writeSlnxConfig(text, slnPath, cm) {
+  const dir = rp.dirname(slnPath);
+  const eol = eolOf(text);
+  const bts = [...new Set(cm.solutionConfigs.map((s) => s.split('|')[0]))];
+  const pls = [...new Set(cm.solutionConfigs.map((s) => s.split('|')[1]))];
+  const find = (p) => cm.projects[Object.keys(cm.projects).find((k) => samePathKey(k) === samePathKey(p))];
+  // <Configurations>: only what differs from the defaults (Debug, Release / Any CPU)
+  const cfgLines = [];
+  if (bts.join('|') !== 'Debug|Release') bts.forEach((b) => cfgLines.push(`<BuildType Name="${xmlEscape(b)}" />`));
+  if (pls.join('|') !== 'Any CPU') pls.forEach((pl) => cfgLines.push(`<Platform Name="${xmlEscape(pl)}" />`));
+  text = text.replace(/[ \t]*<Configurations\s*\/>[ \t]*\r?\n?|[ \t]*<Configurations>[\s\S]*?<\/Configurations>[ \t]*\r?\n?/i, '');
+  if (cfgLines.length) text = text.replace(/(<Solution\b[^>]*>[ \t]*\r?\n?)/i, `$1  <Configurations>${eol}${cfgLines.map((l) => `    ${l}${eol}`).join('')}  </Configurations>${eol}`);
+  // each project: its rules and dependencies, other children kept
+  return text.replace(/([ \t]*)<Project\b([^>]*?)(\/>|>([\s\S]*?)<\/Project>)/gi, (all, ind, attrs, tail, inner) => {
+    const rel = (/\bPath\s*=\s*"([^"]*)"/i.exec(attrs) || [])[1];
+    if (!rel) return all;
+    const pm = find(rp.resolve(dir, xmlUnescape(rel)));
+    if (!pm) return all;
+    const kept = (inner || '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !/^<(BuildType|Platform|Build|Deploy|BuildDependency)\b/i.test(l));
+    const rules = pm.map ? slnxRules(pm.map, cm.solutionConfigs) : [];
+    const lines = [
+      ...(pm.deps || []).map((d) => `<BuildDependency Project="${xmlEscape(rp.relative(dir, d).replace(/\\/g, '/'))}" />`),
+      ...rules.map((r) => `<${r.kind}${r.solution ? ` Solution="${xmlEscape(r.solution)}"` : ''} Project="${xmlEscape(r.project)}" />`),
+      ...kept
+    ];
+    if (!lines.length) return `${ind}<Project${attrs.replace(/\s+$/, '')} />`;
+    return `${ind}<Project${attrs.replace(/\s+$/, '')}>${eol}${lines.map((l) => `${ind}  ${l}${eol}`).join('')}${ind}</Project>`;
+  });
+}
+async function saveSolutionConfig(slnPath, cm) {
+  const text = await rp.read(slnPath);
+  const out = /\.slnx$/i.test(slnPath) ? writeSlnxConfig(text, slnPath, cm) : writeSlnConfig(text.replace(/^\uFEFF/, ''), slnPath, cm);
+  const final = /\.slnx$/i.test(slnPath) || !text.startsWith('\uFEFF') ? out : `\uFEFF${out}`;
+  if (final !== text) await rp.write(slnPath, final);
+  return { ok: true, changed: final !== text };
+}
+
 const PROPERTY_NAMES = ['AssemblyName', 'RootNamespace', 'TargetFramework', 'TargetFrameworks', 'OutputType', 'StartupObject', 'ApplicationIcon',
   'Nullable', 'ImplicitUsings', 'LangVersion', 'TreatWarningsAsErrors', 'WarningLevel', 'NoWarn', 'DefineConstants', 'AllowUnsafeBlocks', 'GenerateDocumentationFile', 'Optimize',
   'PackageId', 'Version', 'Authors', 'Company', 'Product', 'Description', 'Copyright', 'PackageTags', 'PackageLicenseExpression', 'PackageProjectUrl', 'RepositoryUrl', 'GeneratePackageOnBuild',
@@ -415,6 +601,7 @@ const q = (p) => `"${p}"`;
 module.exports = {
   parseSln, parseSlnx, parseProject, compareVersions, newest, parseSlnf, slnfText, readProps, setProps, excludeItem, includeItem, removeTypesFor,
   renameInSln, renameInSlnx, renameReferences, renameProject, userSecrets, PROPERTY_NAMES,
+  writeSlnConfig, writeSlnxConfig, slnxRules, slnxMap, saveSolutionConfig,
   register({ ipcMain }) {
     ipcMain.handle('sln:find', (_e, root) => findSolutions(root));
     ipcMain.handle('sln:load', async (_e, p) => { try { return await loadSolution(p); } catch (e) { return { error: e.message }; } });
@@ -426,6 +613,7 @@ module.exports = {
     });
     ipcMain.handle('proj:rename', async (_e, sln, p, name, others) => { try { return await renameProject(sln, p, name, others); } catch (e) { return { error: e.message }; } });
     ipcMain.handle('proj:userSecrets', async (_e, p) => { try { return await userSecrets(p); } catch (e) { return { error: e.message }; } });
+    ipcMain.handle('sln:saveConfig', async (_e, slnPath, cm) => { try { return await saveSolutionConfig(slnPath, cm); } catch (e) { return { error: e.message }; } });
     ipcMain.handle('sln:writeFilter', async (_e, slnfPath, slnPath, projectPaths) => { try { await rp.write(slnfPath, slnfText(slnfPath, slnPath, projectPaths)); return { ok: true }; } catch (e) { return { error: e.message }; } });
     ipcMain.handle('dotnet:sdks', () => sdks());
     ipcMain.handle('dotnet:templates', () => templates());
