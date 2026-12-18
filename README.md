@@ -344,6 +344,18 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Launch profiles UI, multi-select, Scope to This (Phase 40)
+
+- **Launch profiles UI** (Debug ▸ Launch Profiles (Debug Properties)..., project Properties ▸ Debug, or *Manage Launch
+  Profiles...* in the launch profile box): the profiles of `Properties/launchSettings.json` — new, duplicate, rename
+  (double-click), delete — with command line arguments, working directory, environment variables, app URL, launch
+  browser + URL and Hot Reload; *Use for F5 / Ctrl+F5* picks the profile. Other keys of the file are kept (its comments
+  are not, as in Visual Studio).
+- **Multi-select** in Solution Explorer: Ctrl+click and Shift+click projects or files, then right-click: Build / Rebuild
+  / Clean Selection (one build of the selected projects), Unload / Reload Projects, Remove from Solution, Exclude From /
+  Include In Project, Delete, Open, Copy Full Paths. Escape clears the selection.
+- **Scope to This** on a project or folder: the tree shows only it, with ◀ Back, ▶ Forward and ⌂ Home.
+
 ## Configuration Manager and Project Dependencies (Phase 39)
 
 - **Configuration Manager** (Build ▸ Configuration Manager..., or the last entry of the Debug / Release box): for the

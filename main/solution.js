@@ -397,8 +397,18 @@ function excludeItem(text, rel, isDir, sdk) {
   if (!lines.length) return text;
   const end = text.search(/<\/Project>\s*$/i);
   if (end < 0) throw new Error('not an MSBuild project file');
+  // the last ItemGroup holding only Remove items (one Exclude after another, as Visual Studio groups them)
+  const groups = [...text.slice(0, end).matchAll(/<ItemGroup>([\s\S]*?)<\/ItemGroup>/gi)];
+  const last = groups[groups.length - 1];
+  if (last && /^\s*$/.test(text.slice(last.index + last[0].length, end)) && last[1].trim() && last[1].split(/\r?\n/).every((l) => !l.trim() || /^\s*<(Compile|None|Content|EmbeddedResource)\s+Remove="[^"]*"\s*\/>\s*$/i.test(l))) {
+    const at = last.index + last[0].length - '</ItemGroup>'.length;
+    const ls = text.lastIndexOf('\n', at - 1) + 1;
+    return `${text.slice(0, ls)}${lines.join(eol)}${eol}${text.slice(ls)}`;
+  }
   const pre = text.slice(0, end).replace(/\s*$/, '');
-  return `${pre}${eol}${eol}  <ItemGroup>${eol}${lines.join(eol)}${eol}  </ItemGroup>${eol}${eol}${text.slice(end)}`;
+  // the whitespace before </Project> stays as it was, so Include In Project gives back the same file
+  const ws = text.slice(pre.length, end) || eol;
+  return `${pre}${eol}${eol}  <ItemGroup>${eol}${lines.join(eol)}${eol}  </ItemGroup>${ws}${text.slice(end)}`;
 }
 // Include In Project: drops the Remove items that cover the file / folder, and ItemGroups left empty
 function includeItem(text, rel, isDir) {

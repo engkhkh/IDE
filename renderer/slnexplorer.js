@@ -161,6 +161,7 @@ const SE_PAGES = [
     ['AllowUnsafeBlocks', 'Allow unsafe code', 'bool'], ['Optimize', 'Optimize code', 'bool'], ['GenerateDocumentationFile', 'Generate documentation file', 'bool'],
     ['InvariantGlobalization', 'Invariant globalization', 'bool'], ['PublishAot', 'Publish native AOT', 'bool']
   ]],
+  ['Debug', []],
   ['Package', [
     ['GeneratePackageOnBuild', 'Generate NuGet package on build', 'bool'], ['PackageId', 'Package ID', 'text'], ['Version', 'Package version', 'text'], ['Authors', 'Authors', 'text'],
     ['Company', 'Company', 'text'], ['Product', 'Product', 'text'], ['Description', 'Description', 'textarea'], ['Copyright', 'Copyright', 'text'], ['PackageTags', 'Tags', 'text'],
@@ -184,6 +185,11 @@ async function seProperties(p) {
   SE_PAGES.forEach(([title, fields], i) => {
     const page = h('div', { class: `pp-page${i ? ' hidden' : ''}` });
     page.dataset.page = title;
+    if (title === 'Debug') {
+      const open = h('button', { class: 'pp-debug-open' }, 'Open debug launch profiles UI');
+      open.onclick = () => commands.launchProfilesEditor(p.path);
+      page.append(h('div', { class: 'dlg-desc' }, 'Launch profiles (Properties/launchSettings.json): command line arguments, working directory, environment variables, app URL, browser.'), open);
+    }
     for (const [key0, label, kind, options] of fields) {
       const key = kind === 'framework' && multi ? 'TargetFrameworks' : key0;
       const cur = orig[key] || '';

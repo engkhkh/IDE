@@ -5,7 +5,7 @@ export NOVA_TRUST_ALL=1
 W=/home/claude/work; EXE=$W/nova/dist/linux-unpacked/NovaIDE; cd $W
 export NODE_PATH=$(npm root -g)
 LOG=${1:-$W/regress.log}
-for i in $(seq 8 39); do
+for i in $(seq 8 40); do
   f=e2e$i.js
   [ -f "$f" ] || { echo "$f: MISSING"; continue; }
   NOVA_EXE=$EXE timeout 1500 xvfb-run -a -s "-screen 0 1400x900x24" node $f $W > $W/pk-e2e$i.out 2>&1

@@ -983,3 +983,21 @@ body.theme-hc .tab.active { outline: 1px solid var(--accent); }
 .cm-grid td.cm-c { text-align: center; }
 .cm-msg { min-height: 1.2em; margin-top: 8px; }
 .pd-list { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; max-height: 50vh; overflow: auto; }
+
+.tree-row.multi { background: var(--sel, rgba(0,120,212,.30)); }
+.sx-bar { display: flex; align-items: center; gap: 4px; padding: 3px 6px; border-bottom: 1px solid var(--border); font-size: 12px; }
+.sx-bar button { background: none; border: 0; color: inherit; cursor: pointer; padding: 1px 5px; }
+.sx-bar button:disabled { opacity: .35; cursor: default; }
+.sx-scope-label { margin-left: 6px; color: var(--fg-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.le-body { display: grid; grid-template-columns: 220px 1fr; grid-template-rows: 1fr auto; gap: 0 14px; min-height: 380px; }
+.le-left { display: flex; flex-direction: column; border-right: 1px solid var(--border); padding-right: 10px; }
+.le-tools { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.le-list { overflow: auto; }
+.le-item { padding: 4px 6px; cursor: pointer; border-radius: 3px; }
+.le-item.active { background: var(--sel, rgba(0,120,212,.25)); font-weight: 600; }
+.le-form { overflow: auto; max-height: 60vh; }
+.le-env { display: flex; flex-direction: column; gap: 4px; }
+.le-env-row { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 4px; }
+.le-env-add { align-self: flex-start; }
+.le-use-row { margin-top: 10px; }
+.le-msg { grid-column: 1 / -1; min-height: 1.2em; margin-top: 6px; }

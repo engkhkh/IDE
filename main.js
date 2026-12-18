@@ -250,6 +250,7 @@ const MENU = [
     { label: 'Start Without Debugging', key: 'Ctrl+F5', cmd: 'runNoDebug' },
     { label: 'Start With Hot Reload', key: 'Alt+Shift+F5', cmd: 'hotReloadStart' },
     { label: 'Launch Profile...', cmd: 'launchProfile' },
+    { label: 'Launch Profiles (Debug Properties)...', cmd: 'launchProfilesEditor' },
     { label: 'Apply Code Changes (Hot Reload)', key: 'Alt+F10', cmd: 'hotReloadApply' },
     { label: 'Stop Debugging', key: 'Shift+F5', cmd: 'stop' },
     { label: 'Restart', key: 'Ctrl+Shift+F5', cmd: 'debugRestart' },

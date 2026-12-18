@@ -185,6 +185,16 @@ async function renderSolutionTree() {
   const total = projects().length;
   const loaded = projects().filter((p) => p.info && !p.info.error && !p.unloaded).length;
   const slnKey = `sln:${m.path || state.root}`;
+  // Scope to This: a project or folder is the root (solutionscope.js)
+  if (typeof SX !== 'undefined' && SX.scope && await sxRenderScoped(frag)) {
+    if (build !== solBuild) return;
+    const host = $('#tree');
+    const scroll = host.scrollTop;
+    host.replaceChildren(...frag.childNodes);
+    host.scrollTop = scroll;
+    bus.emit('treeRendered');
+    return;
+  }
   // first time this solution is shown: expand it and the startup project, like Visual Studio
   if (!state.expanded.has(`${slnKey}:seen`)) {
     state.expanded.add(`${slnKey}:seen`);
@@ -345,6 +355,7 @@ function projectMenu(x, y, p) {
     { label: 'Unload All Projects Except This', run: () => seSetUnloaded(projects().filter((x) => x !== p && !x.unloaded), true), disabled: loadedProjects().length < 2 },
     ...seDependencyItems(p),
     { label: 'Rename', run: () => seRenameProject(p) },
+    { label: 'Scope to This', run: () => commands.scopeToThis({ type: 'project', path: p.path }) },
     { label: 'Build Dependencies > Project Dependencies...', run: () => commands.projectDependencies(p.path), disabled: !SOL.model.path },
     { label: 'Open in Terminal', run: () => window.openTerminalAt(dirName(p.path)) },
     { label: 'Open Folder in File Explorer', run: () => api.reveal(p.path) },
@@ -377,7 +388,8 @@ function packageMenu(x, y, p, pk) {
 // file/folder rows inside a project get "Add Class..." / "Add New Item..."
 contextMenuExtras = (node, dir) => {
   if (!SOL.model || SOL.view !== 'solution' || !owningProject(dir)) return [];
-  return [['Add Class...', () => addItem(dir, 'class')], ['Add New Item...', () => addNewItemDialog(dir)], ...(typeof seItemMenu === 'function' ? seItemMenu(node) : [])];
+  return [['Add Class...', () => addItem(dir, 'class')], ['Add New Item...', () => addNewItemDialog(dir)], ...(typeof seItemMenu === 'function' ? seItemMenu(node) : []),
+    ...(node.entry.isDir && commands.scopeToThis ? [['Scope to This', () => commands.scopeToThis({ type: 'dir', path: node.entry.path })]] : [])];
 };
 
 function owningProject(dir) {

@@ -69,7 +69,7 @@ Legend: ✅ has it · ◐ partly · ❌ no · **new** = added to Nova in Phase 2
 
 Phase 21 added everything marked **new** above. Each has unit tests and end-to-end checks in the packaged app.
 
-Still missing after 0.39.0:
+Still missing after 0.40.0:
 
 1. **Remote development**: since 0.34.0 a folder on another machine opens over SSH (files over SFTP; builds, runs, the
    terminal, Git and Find in Files run there). Since 0.35.0 .NET programs are debugged there too (netcoredbg over SSH,
@@ -103,8 +103,11 @@ Chat, Containers window, Database Explorer (SQLite) and Settings Sync.
 | Configuration Manager (per-project configuration / platform, "Build" checkbox, new / rename / remove solution configurations and platforms, active platform box) | ✅ **0.39** (.sln and .slnx; F5 builds the startup project with its mapped configuration) |
 | Project Dependencies (solution-level build dependencies without references) | ✅ **0.39** (circular dependencies refused; Build Order follows them) |
 | Deploy checkbox in Configuration Manager | ❌ read and kept, not editable |
-| Scope to This / New Solution Explorer View, multi-select in the tree | ❌ |
-| Properties pages for Debug / Signing / Resources / Code Analysis, conditional (per-configuration) values | ❌ (edit the project file) |
+| Scope to This (Back / Forward / Home) | ✅ **0.40** (projects and folders) |
+| Multi-select in the tree (Ctrl / Shift+click) with bulk actions | ✅ **0.40** (build / rebuild / clean selection, unload / reload, remove, exclude / include, delete, open, copy paths) |
+| Launch profiles UI (Debug properties: arguments, working directory, environment variables, app URL, browser, Hot Reload) | ✅ **0.40** (new / duplicate / rename / delete profiles; other keys of launchSettings.json kept) |
+| New Solution Explorer View (a second tree window) | ❌ |
+| Properties pages for Signing / Resources / Code Analysis, conditional (per-configuration) values | ❌ (edit the project file; the Debug page opens the launch profiles UI since 0.40) |
 | Shared projects (.shproj), Connected Services, Class View, Property Manager (C++) | ❌ |
 
 ## Nova next to Passenger (added for 0.24.0)

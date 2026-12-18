@@ -31,7 +31,9 @@ test('Exclude From Project / Include In Project: Visual Studio\'s Remove items, 
     { type: 'Compile', pattern: 'Drafts\\**' }, { type: 'Content', pattern: 'Drafts\\**' }, { type: 'EmbeddedResource', pattern: 'Drafts\\**' }, { type: 'None', pattern: 'Drafts\\**' },
     { type: 'None', pattern: 'notes.txt' }
   ]);
-  assert.match(t, /\r\n  <ItemGroup>\r\n    <Compile Remove="Old\\Bad\.cs" \/>\r\n  <\/ItemGroup>\r\n/);
+  // one ItemGroup for one exclusion after another (as Visual Studio groups them)
+  assert.match(t, /\r\n  <ItemGroup>\r\n    <Compile Remove="Old\\Bad\.cs" \/>\r\n    <Compile Remove="Drafts\\\*\*" \/>\r\n[\s\S]*    <None Remove="notes\.txt" \/>\r\n  <\/ItemGroup>\r\n\r\n<\/Project>/);
+  assert.strictEqual((t.match(/<ItemGroup>/g) || []).length, 2);
   t = s.includeItem(t, 'Old\\Bad.cs', false);
   t = s.includeItem(t, 'Drafts', true);
   t = s.includeItem(t, 'notes.txt', false);
