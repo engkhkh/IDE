@@ -148,6 +148,8 @@ commands.toggleShowAllFiles = () => {
 };
 
 // ---------------- Properties ----------------
+// a page's fields: [property, label, kind, options]. Build values can be set per configuration (like Visual Studio's
+// "Configuration: All configurations / Debug / Release" choice): stored in PropertyGroups with a Condition.
 const SE_PAGES = [
   ['Application', [
     ['AssemblyName', 'Assembly name', 'text'], ['RootNamespace', 'Default namespace', 'text'], ['TargetFramework', 'Target framework', 'framework'],
@@ -156,9 +158,12 @@ const SE_PAGES = [
   ['Build', [
     ['Nullable', 'Nullable', 'select', ['', 'enable', 'disable', 'warnings', 'annotations']], ['ImplicitUsings', 'Implicit global usings', 'select', ['', 'enable', 'disable']],
     ['LangVersion', 'Language version', 'select', ['', 'latest', 'latestMajor', 'preview', 'default', '14.0', '13.0', '12.0', '11.0', '10.0', '9.0']],
-    ['DefineConstants', 'Conditional compilation symbols', 'text'], ['TreatWarningsAsErrors', 'Treat warnings as errors', 'bool'],
+    ['DefineConstants', 'Conditional compilation symbols', 'text'], ['PlatformTarget', 'Platform target', 'select', ['', 'AnyCPU', 'x64', 'x86', 'ARM64']],
+    ['TreatWarningsAsErrors', 'Treat warnings as errors', 'bool'],
     ['WarningLevel', 'Warning level', 'select', ['', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '9999']], ['NoWarn', 'Suppress specific warnings', 'text'],
-    ['AllowUnsafeBlocks', 'Allow unsafe code', 'bool'], ['Optimize', 'Optimize code', 'bool'], ['GenerateDocumentationFile', 'Generate documentation file', 'bool'],
+    ['AllowUnsafeBlocks', 'Allow unsafe code', 'bool'], ['Optimize', 'Optimize code', 'bool'], ['CheckForOverflowUnderflow', 'Check for arithmetic overflow', 'bool'],
+    ['DebugType', 'Debug symbols', 'select', ['', 'portable', 'embedded', 'full', 'pdbonly', 'none']], ['Deterministic', 'Deterministic', 'bool'],
+    ['OutputPath', 'Output path', 'text'], ['GenerateDocumentationFile', 'Generate documentation file', 'bool'],
     ['InvariantGlobalization', 'Invariant globalization', 'bool'], ['PublishAot', 'Publish native AOT', 'bool']
   ]],
   ['Debug', []],
@@ -166,80 +171,179 @@ const SE_PAGES = [
     ['GeneratePackageOnBuild', 'Generate NuGet package on build', 'bool'], ['PackageId', 'Package ID', 'text'], ['Version', 'Package version', 'text'], ['Authors', 'Authors', 'text'],
     ['Company', 'Company', 'text'], ['Product', 'Product', 'text'], ['Description', 'Description', 'textarea'], ['Copyright', 'Copyright', 'text'], ['PackageTags', 'Tags', 'text'],
     ['PackageLicenseExpression', 'License expression', 'text'], ['PackageProjectUrl', 'Project URL', 'text'], ['RepositoryUrl', 'Repository URL', 'text']
+  ]],
+  ['Signing', [
+    ['SignAssembly', 'Sign the assembly', 'bool'], ['AssemblyOriginatorKeyFile', 'Strong name key file', 'keyfile'], ['DelaySign', 'Delay sign only', 'bool'], ['PublicSign', 'Public sign (OSS signing)', 'bool']
+  ]],
+  ['Resources', [
+    ['NeutralLanguage', 'Assembly neutral language', 'text'], ['SatelliteResourceLanguages', 'Satellite resource languages', 'text']
   ]]
 ];
-async function seProperties(p) {
+const SE_PER_CONFIG_PAGES = new Set(['Build']);
+// the configurations a project builds in: its mappings in the solution, the ones its file names, Debug and Release
+function seProjectConfigs(p, fromFile) {
+  const out = new Map();
+  const add = (config, platform) => {
+    const plat = String(platform || 'AnyCPU').replace(/\s+/g, '');
+    const key = `${config}|${plat}`;
+    if (config && !out.has(key.toLowerCase())) out.set(key.toLowerCase(), { key, config, platform: plat });
+  };
+  add('Debug'); add('Release');
+  for (const e of Object.values((p && p.cfgMap) || {})) if (e && e.cfg) add(e.cfg, e.plat);
+  for (const c of fromFile || []) add(c);
+  return [...out.values()];
+}
+// the value of a per-configuration property for one configuration, as MSBuild sees it (own value, else the shared one)
+const seEffective = (key, shared, own) => (own != null && own !== '' ? own : shared || '');
+
+async function seProperties(p, startPage) {
   if (!p) return status('Select a project in Solution Explorer first');
   if (p.unloaded) return status(`${p.name} is unloaded: reload it to edit its properties`);
   const openTab = state.tabs.find((t) => samePath(t.path, p.path));
   if (openTab && isDirty(openTab)) return status(`Save or close ${baseName(p.path)} first: it has unsaved changes`);
-  const r = await api.sln.props(p.path);
+  let configs = seProjectConfigs(p);
+  let r = await api.sln.props(p.path, configs);
   if (r.error) { log(`${r.error}\n`, 'stderr'); return; }
+  if (r.configs && r.configs.length) { configs = seProjectConfigs(p, r.configs); r = await api.sln.props(p.path, configs); }
   const orig = r.props;
+  const origPer = r.perConfig || {};
   const multi = !!orig.TargetFrameworks;
   const sdks = await api.sln.sdks().catch(() => ({ frameworks: [] }));
   const inputs = {};
+  // edited values: work[''] = shared (unconditional), work['Debug|AnyCPU'] = that configuration's own values
+  const work = { '': { ...orig } };
+  for (const c of configs) work[c.key] = { ...(origPer[c.key] || {}) };
+  let buildCfg = '';
   const placeholders = { AssemblyName: p.name, RootNamespace: (p.info && p.info.rootNamespace) || p.name, PackageId: p.name, Version: '1.0.0', OutputType: '', Authors: p.name };
   const tabs = h('div', { class: 'pp-tabs' });
   const pages = h('div', { class: 'pp-pages' });
-  SE_PAGES.forEach(([title, fields], i) => {
-    const page = h('div', { class: `pp-page${i ? ' hidden' : ''}` });
+  const projDir = dirName(p.path);
+  const readInput = (key) => { const { input, kind } = inputs[key]; return kind === 'bool' && !buildCfgOf(key) ? (input.checked ? 'true' : '') : input.value.trim(); };
+  const buildCfgOf = (key) => (inputs[key] && inputs[key].perConfig ? buildCfg : '');
+  // remember what the Build page shows before switching configuration
+  const storeBuild = () => { for (const [key, it] of Object.entries(inputs)) if (it.perConfig) { const v = readInput(key); const bag = work[buildCfg]; if (it.kind === 'bool' && !buildCfg && !v && /^false$/i.test(bag[key] || '')) continue; if (v && v.toLowerCase() === String(bag[key] || '').toLowerCase()) continue; if (v) bag[key] = v; else delete bag[key]; } };
+  let buildPage = null;
+  const renderField = (page, key0, label, kind, options, perConfig) => {
+    const key = kind === 'framework' && multi ? 'TargetFrameworks' : key0;
+    const cfgKey = perConfig ? buildCfg : '';
+    const cur = (work[cfgKey] || {})[key] || '';
+    const inherited = perConfig && buildCfg ? (work[''][key] || '') : '';
+    let input;
+    let extra = null;
+    if (kind === 'select' || (kind === 'bool' && cfgKey)) {
+      input = h('select', {});
+      const base = kind === 'bool' ? ['', 'true', 'false'] : options;
+      const opts = base.includes(cur) ? base : [...base, cur];
+      for (const o of opts) input.appendChild(h('option', { value: o }, o || (cfgKey ? `(same as all configurations${inherited ? `: ${inherited}` : ''})` : '(default)')));
+      input.value = cur;
+    } else if (kind === 'bool') {
+      input = h('input', { type: 'checkbox' });
+      input.checked = /^true$/i.test(cur);
+    } else if (kind === 'textarea') {
+      input = h('textarea', { rows: 3, spellcheck: false });
+      input.value = cur;
+    } else {
+      input = h('input', { type: 'text', spellcheck: false, placeholder: cfgKey ? (inherited ? `same as all configurations: ${inherited}` : 'same as all configurations') : placeholders[key] || '' });
+      input.value = cur;
+      if (kind === 'framework') {
+        const dl = h('datalist', { id: 'ppFrameworks' });
+        for (const f of sdks.frameworks || []) dl.appendChild(h('option', { value: f }));
+        page.appendChild(dl);
+        input.setAttribute('list', 'ppFrameworks');
+      }
+      if (kind === 'keyfile') {
+        const browse = h('button', { class: 'pp-key-browse' }, 'Browse...');
+        browse.onclick = async () => { const f = await api.openFileDialog(); if (f) input.value = samePath(dirName(f), projDir) ? baseName(f) : f; };
+        const nk = h('button', { class: 'pp-key-new' }, 'New...');
+        nk.onclick = async () => {
+          const name = await ask('New strong name key file (in the project folder)', `${p.name}.snk`);
+          if (!name) return;
+          const file = /^([a-zA-Z]:)?[\\/]/.test(name) ? name : `${projDir}${sep()}${name}`;
+          if (await api.ws.stat(file).then((x) => x && x.exists)) { status(`${baseName(file)} already exists: pick it with Browse... or choose another name`); return; }
+          const res = await api.sln.newKey(file);
+          if (res.error) { status(`Could not create the key: ${res.error}`); return; }
+          input.value = samePath(dirName(file), projDir) ? baseName(file) : file;
+          if (inputs.SignAssembly) inputs.SignAssembly.input.checked = true;
+          status(`Created ${baseName(file)} (RSA 1024-bit strong name key)`);
+        };
+        extra = h('span', { class: 'pp-key-btns' }, browse, nk);
+      }
+    }
+    input.dataset.prop = key;
+    inputs[key] = { input, kind, perConfig };
+    // with "All configurations": say when a configuration has its own value
+    let note = null;
+    if (perConfig && !buildCfg) {
+      const own = configs.filter((c) => (work[c.key] || {})[key]).map((c) => `${c.config}${c.platform !== 'AnyCPU' ? ` | ${c.platform}` : ''}: ${work[c.key][key]}`);
+      if (own.length) note = h('span', { class: 'pp-percfg', title: 'These configurations set their own value' }, own.join(' · '));
+    }
+    page.appendChild(h('label', { class: `pp-row${kind === 'bool' && !cfgKey ? ' pp-bool' : ''}` }, h('span', {}, kind === 'framework' && multi ? 'Target frameworks' : label), input, extra, note));
+  };
+  const renderBuild = () => {
+    buildPage.innerHTML = '';
+    for (const k of Object.keys(inputs)) if (inputs[k].perConfig) delete inputs[k];
+    const sel = h('select', { class: 'pp-config' }, h('option', { value: '' }, 'All configurations'));
+    for (const c of configs) sel.appendChild(h('option', { value: c.key }, `${c.config} | ${c.platform === 'AnyCPU' ? 'Any CPU' : c.platform}`));
+    sel.value = buildCfg;
+    sel.onchange = () => { storeBuild(); buildCfg = sel.value; renderBuild(); };
+    buildPage.appendChild(h('label', { class: 'pp-row pp-config-row' }, h('span', {}, 'Configuration'), sel));
+    if (buildCfg) buildPage.appendChild(h('div', { class: 'dlg-desc' }, `Values set here apply only to ${buildCfg.replace('|', ' | ')} (a PropertyGroup with a Condition); empty ones come from "All configurations".`));
+    for (const [key, label, kind, options] of SE_PAGES.find((x) => x[0] === 'Build')[1]) renderField(buildPage, key, label, kind, options, true);
+  };
+  const resxPath = `${projDir}${sep()}Properties${sep()}Resources.resx`;
+  for (const [i, [title, fields]] of SE_PAGES.entries()) {
+    const page = h('div', { class: 'pp-page hidden' });
     page.dataset.page = title;
     if (title === 'Debug') {
       const open = h('button', { class: 'pp-debug-open' }, 'Open debug launch profiles UI');
       open.onclick = () => commands.launchProfilesEditor(p.path);
-      page.append(h('div', { class: 'dlg-desc' }, 'Launch profiles (Properties/launchSettings.json): command line arguments, working directory, environment variables, app URL, browser.'), open);
+      page.append(h('div', { class: 'dlg-desc' }, 'Launch profiles (Properties/launchSettings.json): command line arguments, working directory, environment variables, app URL, browser; "Executable" profiles start another program.'), open);
     }
-    for (const [key0, label, kind, options] of fields) {
-      const key = kind === 'framework' && multi ? 'TargetFrameworks' : key0;
-      const cur = orig[key] || '';
-      let input;
-      if (kind === 'select') {
-        input = h('select', {});
-        const opts = options.includes(cur) ? options : [...options, cur];
-        for (const o of opts) input.appendChild(h('option', { value: o }, o || '(default)'));
-        input.value = cur;
-      } else if (kind === 'bool') {
-        input = h('input', { type: 'checkbox' });
-        input.checked = /^true$/i.test(cur);
-      } else if (kind === 'textarea') {
-        input = h('textarea', { rows: 3, spellcheck: false });
-        input.value = cur;
-      } else {
-        input = h('input', { type: 'text', spellcheck: false, placeholder: placeholders[key] || '' });
-        input.value = cur;
-        if (kind === 'framework') {
-          const dl = h('datalist', { id: 'ppFrameworks' });
-          for (const f of sdks.frameworks || []) dl.appendChild(h('option', { value: f }));
-          page.appendChild(dl);
-          input.setAttribute('list', 'ppFrameworks');
-        }
-      }
-      input.dataset.prop = key;
-      inputs[key] = { input, kind, cur };
-      page.appendChild(h('label', { class: `pp-row${kind === 'bool' ? ' pp-bool' : ''}` }, h('span', {}, kind === 'framework' && multi ? 'Target frameworks' : label), input));
+    if (title === 'Signing') page.append(h('div', { class: 'dlg-desc' }, 'Strong naming: the key file (.snk) signs the assembly. New... creates a key in the project folder.'));
+    if (title === 'Resources') {
+      const exists = await api.ws.stat(resxPath).then((x) => !!(x && x.exists)).catch(() => false);
+      const btn = h('button', { class: 'pp-resx-open' }, exists ? 'Open assembly resources' : 'Create assembly resources');
+      btn.onclick = async () => {
+        const res = await api.sln.addResources(p.path);
+        if (res.error) { status(`Could not add the resources: ${res.error}`); return; }
+        if (res.created || res.changed) { log(`${p.name}: ${res.created ? 'created Properties/Resources.resx' : 'Properties/Resources.resx'}${res.changed ? ' with a strongly typed Resources class (generated at build)' : ''}\n`, 'info'); await refreshProject(p.path); }
+        btn.textContent = 'Open assembly resources';
+        openFile(res.path);
+      };
+      page.append(h('div', { class: 'dlg-desc' }, `Assembly resources (Properties${sep()}Resources.resx): strings and files compiled into the assembly, used from code through the generated Properties.Resources class.`), h('div', { class: 'pp-resx-row' }, btn, h('span', { class: 'dlg-desc pp-resx-state' }, exists ? 'Properties/Resources.resx exists' : 'The project has no assembly resources yet')));
     }
+    if (SE_PER_CONFIG_PAGES.has(title)) { buildPage = page; renderBuild(); } else for (const [key0, label, kind, options] of fields) renderField(page, key0, label, kind, options, false);
     pages.appendChild(page);
-    const b = h('button', { class: i ? '' : 'active' }, title);
+    const b = h('button', {}, title);
     b.onclick = () => { tabs.querySelectorAll('button').forEach((x) => x.classList.remove('active')); b.classList.add('active'); pages.querySelectorAll('.pp-page').forEach((x) => x.classList.toggle('hidden', x.dataset.page !== title)); };
     tabs.appendChild(b);
-  });
+    if (title === (startPage || 'Application') || (!startPage && i === 0)) { b.classList.add('active'); page.classList.remove('hidden'); }
+  }
   const body = h('div', { class: 'pp-body' }, tabs, pages);
   makeDialog({
     title: `${p.name} - Properties`, cls: 'dlg-wide pp-dlg', body,
     buttons: ['spacer', { label: 'Save', primary: true, id: 'ppSave', onClick: async (close) => {
-      const changes = {};
-      for (const [key, { input, kind, cur }] of Object.entries(inputs)) {
-        let v = kind === 'bool' ? (input.checked ? 'true' : (/^false$/i.test(cur) ? cur : '')) : input.value.trim();
-        if (kind === 'bool' && input.checked && /^true$/i.test(cur)) v = cur;
-        if (v !== cur) changes[key] = v;
+      storeBuild();
+      // the other pages: straight from their inputs
+      for (const [key, { input, kind, perConfig }] of Object.entries(inputs)) {
+        if (perConfig) continue;
+        const was = orig[key] || '';
+        let v = kind === 'bool' ? (input.checked ? 'true' : (/^false$/i.test(was) ? was : '')) : input.value.trim();
+        if (kind === 'bool' && input.checked && /^true$/i.test(was)) v = was;
+        if (v) work[''][key] = v; else delete work[''][key];
       }
+      const diff = (a, b) => { const out = {}; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if ((a[k] || '') !== (b[k] || '')) out[k] = b[k] || ''; return out; };
+      const sets = [[null, diff(orig, work[''])], ...configs.map((c) => [c, diff(origPer[c.key] || {}, work[c.key])])].filter(([, ch]) => Object.keys(ch).length);
       close();
-      if (!Object.keys(changes).length) { status('No properties changed'); return; }
-      const res = await api.sln.setProps(p.path, changes);
-      if (res.error) { log(`${res.error}\n`, 'stderr'); status('Could not save the project file'); return; }
-      log(`${p.name}: ${Object.entries(changes).map(([k, v]) => `${k} = ${v || '(removed)'}`).join(', ')}\n`, 'info');
-      status(`Saved ${p.name} properties (${Object.keys(changes).join(', ')})`);
+      if (!sets.length) { status('No properties changed'); return; }
+      const said = [];
+      for (const [cfg, changes] of sets) {
+        const res = await api.sln.setProps(p.path, changes, cfg ? { config: cfg.config, platform: cfg.platform } : null);
+        if (res.error) { log(`${res.error}\n`, 'stderr'); status('Could not save the project file'); return; }
+        said.push(`${cfg ? `[${cfg.config}${cfg.platform !== 'AnyCPU' ? ` | ${cfg.platform}` : ''}] ` : ''}${Object.entries(changes).map(([k, v]) => `${k} = ${v || '(removed)'}`).join(', ')}`);
+      }
+      log(`${p.name}: ${said.join('; ')}\n`, 'info');
+      status(`Saved ${p.name} properties (${[...new Set(sets.flatMap(([, ch]) => Object.keys(ch)))].join(', ')})`);
       if (openTab && state.tabs.includes(openTab) && !isDirty(openTab)) { const text = await api.readFile(p.path); openTab.model.setValue(text); openTab.saved = openTab.model.getAlternativeVersionId(); openTab.diskVersion = text; renderTabs(); }
       await refreshProject(p.path);
       renderStartupSelect();

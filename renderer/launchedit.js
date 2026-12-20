@@ -107,11 +107,18 @@ commands.launchProfilesEditor = async (projPath) => {
       i.oninput = () => { if (i.value === '') delete p[key]; else p[key] = i.value; };
       return i;
     };
-    const cmd = h('select', { class: 'le-command' }, h('option', { value: 'Project' }, 'Project'));
-    if (p.commandName && p.commandName !== 'Project') cmd.append(h('option', { value: p.commandName }, `${p.commandName}${p.commandName === 'Docker' ? ' (container)' : ' (not started by Nova)'}`));
+    const cmd = h('select', { class: 'le-command' }, h('option', { value: 'Project' }, 'Project'), h('option', { value: 'Executable' }, 'Executable'));
+    if (p.commandName && !['Project', 'Executable'].includes(p.commandName)) cmd.append(h('option', { value: p.commandName }, `${p.commandName}${p.commandName === 'Docker' ? ' (container)' : ' (not started by Nova)'}`));
     cmd.value = p.commandName || 'Project';
     cmd.onchange = () => { p.commandName = cmd.value; render(); };
     form.append(field('Launch', cmd));
+    if (p.commandName === 'Executable') {
+      const exe = text('executablePath', 'e.g. dotnet, $(TargetDir)Host.exe or C:\\Tools\\host.exe');
+      exe.classList.add('le-exe');
+      const browse = h('button', { class: 'le-exe-browse' }, 'Browse...');
+      browse.onclick = async () => { const f = await api.openFileDialog(); if (f) { exe.value = f; p.executablePath = f; } };
+      form.append(field('Executable', h('span', { class: 'le-exe-row' }, exe, browse)));
+    }
     form.append(field('Command line arguments', text('commandLineArgs', 'e.g. --port 5000 "with spaces"')));
     form.append(field('Working directory', text('workingDirectory', 'the project folder ($(ProjectDir))')));
     // environment variables: a name / value table

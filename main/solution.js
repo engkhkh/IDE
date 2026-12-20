@@ -15,6 +15,7 @@ const rp = {
   resolve: (dir, rel) => { if (!remote.isRemote(dir)) return path.resolve(dir, toLocal(rel)); const u = remote.parseUri(dir); return u.prefix + path.posix.resolve(u.path, rel.replace(/\\/g, '/')); },
   read: (p) => (remote.isRemote(p) ? remote.readFile(p) : fsp.readFile(p, 'utf8')),
   write: (p, text) => (remote.isRemote(p) ? remote.writeFile(p, text) : fsp.mkdir(path.dirname(p), { recursive: true }).then(() => fsp.writeFile(p, text, 'utf8'))),
+  writeBuffer: (p, buf) => (remote.isRemote(p) ? remote.writeFile(p, buf) : fsp.mkdir(path.dirname(p), { recursive: true }).then(() => fsp.writeFile(p, buf))),
   exists: (p) => (remote.isRemote(p) ? remote.stat(p).then(() => true, () => false) : fsp.access(p).then(() => true, () => false)),
   rename: (a, b) => (remote.isRemote(a) ? remote.rename(a, b) : fsp.rename(a, b)),
   // a path relative to a folder, with the separators the solution formats use (\)
@@ -327,26 +328,42 @@ function compareVersions(a, b) {
 // ---------------- editing project files (Properties, Exclude / Include, User Secrets) ----------------
 const lineIndent = (text, at) => { const ls = text.lastIndexOf('\n', at - 1) + 1; return /^[ \t]*/.exec(text.slice(ls))[0]; };
 const eolOf = (text) => (text.includes('\r\n') ? '\r\n' : '\n');
-// the PropertyGroups without a Condition: [{ start, end (of </PropertyGroup>), inner }]
-function plainPropertyGroups(text) {
+// Per-configuration values (Properties ▸ Build with a configuration chosen) live in PropertyGroups with a Condition,
+// written the way Visual Studio writes them: Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'".
+// cfg: null = the unconditional groups; { config, platform } = the groups for that configuration (platform defaults to AnyCPU).
+const normPlat = (p) => String(p || 'AnyCPU').replace(/\s+/g, '').toLowerCase();
+function conditionFor(cond, cfg) {
+  const c = xmlUnescape(cond).replace(/\s+/g, '');
+  let m = /^'\$\(Configuration\)\|\$\(Platform\)'=='([^'|]*)\|([^']*)'$/i.exec(c);
+  if (m) return m[1].toLowerCase() === cfg.config.toLowerCase() && normPlat(m[2]) === normPlat(cfg.platform);
+  m = /^'\$\(Configuration\)'=='([^']*)'$/i.exec(c);
+  return !!m && m[1].toLowerCase() === cfg.config.toLowerCase();
+}
+// [{ start, end (of </PropertyGroup>), open (after the start tag), inner }]
+function propertyGroups(text, cfg) {
   const out = [];
   const re = /<PropertyGroup\b([^>]*)>([\s\S]*?)<\/PropertyGroup>/gi;
   let m;
-  while ((m = re.exec(text))) if (!/\bCondition\s*=/i.test(m[1])) out.push({ start: m.index, end: m.index + m[0].length - '</PropertyGroup>'.length, open: m.index + m[0].indexOf('>') + 1, inner: m[2] });
+  while ((m = re.exec(text))) {
+    const cond = /\bCondition\s*=\s*"([^"]*)"/i.exec(m[1]);
+    if (cfg ? cond && conditionFor(cond[1], cfg) : !cond) out.push({ start: m.index, end: m.index + m[0].length - '</PropertyGroup>'.length, open: m.index + m[0].indexOf('>') + 1, inner: m[2] });
+  }
   return out;
 }
-// reads simple properties from the unconditional PropertyGroups (the last one wins, like MSBuild)
-function readProps(text, names) {
+const plainPropertyGroups = (text) => propertyGroups(text, null);
+// reads simple properties from the matching PropertyGroups (the last one wins, like MSBuild)
+function readProps(text, names, cfg = null) {
   const out = {};
-  for (const g of plainPropertyGroups(text)) for (const n of names) { const m = new RegExp(`<${n}>([^<]*)</${n}>`, 'i').exec(g.inner); if (m) out[n] = xmlUnescape(m[1].trim()); }
+  for (const g of propertyGroups(text, cfg)) for (const n of names) { const m = new RegExp(`<${n}>([^<]*)</${n}>`, 'i').exec(g.inner); if (m) out[n] = xmlUnescape(m[1].trim()); }
   return out;
 }
-// sets (or removes, for '' / null) properties, keeping the file's formatting; new ones go to the first plain PropertyGroup
-function setProps(text, props) {
+// sets (or removes, for '' / null) properties, keeping the file's formatting; new ones go to the first matching PropertyGroup
+// (for a configuration with none: a new group after the last unconditional one). An emptied configuration group is removed.
+function setProps(text, props, cfg = null) {
   const eol = eolOf(text);
   for (const [name, raw] of Object.entries(props)) {
     const value = raw == null ? '' : String(raw).trim();
-    const groups = plainPropertyGroups(text);
+    const groups = propertyGroups(text, cfg);
     let done = false;
     for (let gi = groups.length - 1; gi >= 0 && !done; gi--) {
       const g = groups[gi];
@@ -368,6 +385,19 @@ function setProps(text, props) {
       const ls = text.lastIndexOf('\n', g.end - 1) + 1;
       const before = /^[ \t]*$/.test(text.slice(ls, g.end)) ? ls : g.end;
       text = text.slice(0, before) + (before === g.end ? eol : '') + `${ind}<${name}>${xmlEscape(value)}</${name}>${eol}` + (before === g.end ? closeIndent : '') + text.slice(before);
+    } else if (cfg) {
+      const plat = String(cfg.platform || 'AnyCPU').replace(/\s+/g, '');
+      const groupXml = `  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='${xmlEscape(cfg.config)}|${xmlEscape(plat)}'">${eol}    <${name}>${xmlEscape(value)}</${name}>${eol}  </PropertyGroup>`;
+      const last = text.lastIndexOf('</PropertyGroup>');
+      if (last >= 0) {
+        const at = last + '</PropertyGroup>'.length;
+        text = text.slice(0, at) + `${eol}${eol}${groupXml}` + text.slice(at);
+      } else {
+        const p = /<Project\b[^>]*>/i.exec(text);
+        if (!p) throw new Error('not an MSBuild project file');
+        const at = p.index + p[0].length;
+        text = text.slice(0, at) + `${eol}${eol}${groupXml}` + text.slice(at);
+      }
     } else {
       const p = /<Project\b[^>]*>/i.exec(text);
       if (!p) throw new Error('not an MSBuild project file');
@@ -375,8 +405,84 @@ function setProps(text, props) {
       text = text.slice(0, at) + `${eol}${eol}  <PropertyGroup>${eol}    <${name}>${xmlEscape(value)}</${name}>${eol}  </PropertyGroup>` + text.slice(at);
     }
   }
+  if (cfg) {
+    // a configuration group left empty goes away (with the blank line before it)
+    text = text.replace(/(\r?\n)?[ \t]*\r?\n[ \t]*<PropertyGroup\b([^>]*)>\s*<\/PropertyGroup>[ \t]*/gi, (all, _nl, attrs) => {
+      const c = /\bCondition\s*=\s*"([^"]*)"/i.exec(attrs);
+      return c && conditionFor(c[1], cfg) ? '' : all;
+    });
+  }
   return text;
 }
+// the configurations a project file mentions in its conditions (besides Debug / Release)
+function projectConfigs(text) {
+  const out = new Set();
+  const re = /'\$\(Configuration\)(?:\|\$\(Platform\))?'\s*==\s*'([^'|]+)/gi;
+  let m;
+  while ((m = re.exec(xmlUnescape(text)))) out.add(m[1]);
+  return [...out];
+}
+
+// ---------------- Signing: a new strong name key (.snk), like Visual Studio's "New..." ----------------
+// The .snk format is a Windows CryptoAPI PRIVATEKEYBLOB of an RSA key (little-endian numbers).
+function snkBlob(bits = 1024) {
+  const { generateKeyPairSync } = require('crypto');
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: bits, publicExponent: 65537 });
+  const jwk = privateKey.export({ format: 'jwk' });
+  const le = (b64, len) => {
+    const be = Buffer.from(b64, 'base64url');
+    const out = Buffer.alloc(len);
+    for (let i = 0; i < be.length && i < len; i++) out[i] = be[be.length - 1 - i];
+    return out;
+  };
+  const head = Buffer.alloc(20);
+  head.writeUInt8(0x07, 0); // PRIVATEKEYBLOB
+  head.writeUInt8(0x02, 1); // version
+  head.writeUInt16LE(0, 2);
+  head.writeUInt32LE(0x00002400, 4); // CALG_RSA_SIGN
+  head.write('RSA2', 8, 'ascii');
+  head.writeUInt32LE(bits, 12);
+  head.writeUInt32LE(Buffer.from(jwk.e, 'base64url').readUIntBE(0, Buffer.from(jwk.e, 'base64url').length), 16);
+  const n = bits / 8;
+  const h = bits / 16;
+  return Buffer.concat([head, le(jwk.n, n), le(jwk.p, h), le(jwk.q, h), le(jwk.dp, h), le(jwk.dq, h), le(jwk.qi, h), le(jwk.d, n)]);
+}
+
+// ---------------- Resources: assembly resources (Properties/Resources.resx) with a strongly typed class ----------------
+const RESX_EMPTY = (eol) => ['<?xml version="1.0" encoding="utf-8"?>', '<root>',
+  '  <resheader name="resmimetype">', '    <value>text/microsoft-resx</value>', '  </resheader>',
+  '  <resheader name="version">', '    <value>2.0</value>', '  </resheader>',
+  '  <resheader name="reader">', '    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>', '  </resheader>',
+  '  <resheader name="writer">', '    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>', '  </resheader>',
+  '</root>', ''].join(eol);
+// SDK projects generate the class at build time (Generator MSBuild:Compile + StronglyTyped* metadata): no Designer file to keep in sync
+function addResourcesItem(text, rel, ns, lang) {
+  if (new RegExp(`<EmbeddedResource\\b[^>]*\\b(?:Update|Include)\\s*=\\s*"${rel.replace(/[\\.]/g, (c) => `\\${c}`)}"`, 'i').test(text)) return text;
+  const eol = eolOf(text);
+  const item = [`  <ItemGroup>`, `    <EmbeddedResource Update="${xmlEscape(rel)}">`, '      <Generator>MSBuild:Compile</Generator>',
+    `      <StronglyTypedFileName>$(IntermediateOutputPath)\\${xmlEscape(rel.replace(/\.resx$/i, `.Designer.${lang === 'VB' ? 'vb' : 'cs'}`).split('\\').pop())}</StronglyTypedFileName>`,
+    `      <StronglyTypedLanguage>${lang}</StronglyTypedLanguage>`, `      <StronglyTypedNamespace>${xmlEscape(ns)}</StronglyTypedNamespace>`,
+    `      <StronglyTypedClassName>${xmlEscape(rel.split('\\').pop().replace(/\.resx$/i, ''))}</StronglyTypedClassName>`, '    </EmbeddedResource>', '  </ItemGroup>'].join(eol);
+  const close = text.lastIndexOf('</Project>');
+  if (close < 0) throw new Error('not an MSBuild project file');
+  const ls = text.lastIndexOf('\n', close - 1) + 1;
+  return `${text.slice(0, ls).replace(/\s*$/, '')}${eol}${eol}${item}${eol}${eol}${text.slice(ls)}`;
+}
+async function addResources(projPath) {
+  const dir = rp.dirname(projPath);
+  const resx = rp.resolve(dir, 'Properties\\Resources.resx');
+  let text = await rp.read(projPath);
+  const eol = eolOf(text);
+  const exists = await rp.exists(resx);
+  if (!exists) await rp.write(resx, RESX_EMPTY(eol));
+  const props = readProps(text, ['RootNamespace', 'AssemblyName']);
+  const base = props.RootNamespace || props.AssemblyName || path.basename(projPath.replace(/\\/g, '/')).replace(/\.\w+proj$/i, '');
+  const lang = /\.vbproj$/i.test(projPath) ? 'VB' : 'CSharp';
+  const out = /\.(cs|vb)proj$/i.test(projPath) ? addResourcesItem(text, 'Properties\\Resources.resx', lang === 'VB' ? base : `${base}.Properties`, lang) : text;
+  if (out !== text) await rp.write(projPath, out);
+  return { ok: true, path: resx, created: !exists, changed: out !== text };
+}
+
 // the item types Visual Studio writes for Exclude From Project
 function removeTypesFor(rel, isDir, sdk) {
   if (isDir) return ['Compile', 'Content', 'EmbeddedResource', 'None'];
@@ -605,19 +711,30 @@ async function saveSolutionConfig(slnPath, cm) {
 const PROPERTY_NAMES = ['AssemblyName', 'RootNamespace', 'TargetFramework', 'TargetFrameworks', 'OutputType', 'StartupObject', 'ApplicationIcon',
   'Nullable', 'ImplicitUsings', 'LangVersion', 'TreatWarningsAsErrors', 'WarningLevel', 'NoWarn', 'DefineConstants', 'AllowUnsafeBlocks', 'GenerateDocumentationFile', 'Optimize',
   'PackageId', 'Version', 'Authors', 'Company', 'Product', 'Description', 'Copyright', 'PackageTags', 'PackageLicenseExpression', 'PackageProjectUrl', 'RepositoryUrl', 'GeneratePackageOnBuild',
-  'UserSecretsId', 'InvariantGlobalization', 'PublishAot'];
+  'UserSecretsId', 'InvariantGlobalization', 'PublishAot', 'SignAssembly', 'AssemblyOriginatorKeyFile', 'DelaySign', 'PublicSign', 'NeutralLanguage', 'SatelliteResourceLanguages',
+  'DebugType', 'DebugSymbols', 'PlatformTarget', 'Prefer32Bit', 'CheckForOverflowUnderflow', 'Deterministic', 'OutputPath'];
 
 const q = (p) => `"${p}"`;
 module.exports = {
-  parseSln, parseSlnx, parseProject, compareVersions, newest, parseSlnf, slnfText, readProps, setProps, excludeItem, includeItem, removeTypesFor,
+  parseSln, parseSlnx, parseProject, compareVersions, newest, parseSlnf, slnfText, readProps, setProps, propertyGroups, projectConfigs, snkBlob, addResourcesItem, excludeItem, includeItem, removeTypesFor,
   renameInSln, renameInSlnx, renameReferences, renameProject, userSecrets, PROPERTY_NAMES,
   writeSlnConfig, writeSlnxConfig, slnxRules, slnxMap, saveSolutionConfig,
   register({ ipcMain }) {
     ipcMain.handle('sln:find', (_e, root) => findSolutions(root));
     ipcMain.handle('sln:load', async (_e, p) => { try { return await loadSolution(p); } catch (e) { return { error: e.message }; } });
     ipcMain.handle('proj:info', (_e, p) => projectInfo(p));
-    ipcMain.handle('proj:props', async (_e, p) => { try { const t = await rp.read(p); return { props: readProps(t, PROPERTY_NAMES), sdk: (/<Project\b[^>]*\bSdk\s*=\s*"([^"]+)"/i.exec(t) || [])[1] || '' }; } catch (e) { return { error: e.message }; } });
-    ipcMain.handle('proj:setProps', async (_e, p, props) => { try { const t = await rp.read(p); const out = setProps(t, props); if (out !== t) await rp.write(p, out); return { ok: true, changed: out !== t }; } catch (e) { return { error: e.message }; } });
+    // configs: [{ config, platform }] whose own values are read too (perConfig keyed "Debug|AnyCPU")
+    ipcMain.handle('proj:props', async (_e, p, configs) => {
+      try {
+        const t = await rp.read(p);
+        const perConfig = {};
+        for (const c of configs || []) perConfig[`${c.config}|${String(c.platform || 'AnyCPU').replace(/\s+/g, '')}`] = readProps(t, PROPERTY_NAMES, c);
+        return { props: readProps(t, PROPERTY_NAMES), perConfig, configs: projectConfigs(t), sdk: (/<Project\b[^>]*\bSdk\s*=\s*"([^"]+)"/i.exec(t) || [])[1] || '' };
+      } catch (e) { return { error: e.message }; }
+    });
+    ipcMain.handle('proj:setProps', async (_e, p, props, cfg) => { try { const t = await rp.read(p); const out = setProps(t, props, cfg || null); if (out !== t) await rp.write(p, out); return { ok: true, changed: out !== t }; } catch (e) { return { error: e.message }; } });
+    ipcMain.handle('proj:newKey', async (_e, file) => { try { await rp.writeBuffer(file, snkBlob()); return { ok: true, path: file }; } catch (e) { return { error: e.message }; } });
+    ipcMain.handle('proj:addResources', async (_e, p) => { try { return await addResources(p); } catch (e) { return { error: e.message }; } });
     ipcMain.handle('proj:exclude', async (_e, p, rel, isDir, include) => {
       try { const t = await rp.read(p); const sdk = (/<Project\b[^>]*\bSdk\s*=\s*"([^"]+)"/i.exec(t) || [])[1]; const out = include ? includeItem(t, rel, isDir) : excludeItem(t, rel, isDir, sdk); if (out !== t) await rp.write(p, out); return { ok: true, changed: out !== t }; } catch (e) { return { error: e.message }; }
     });

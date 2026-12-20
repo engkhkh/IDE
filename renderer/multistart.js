@@ -156,9 +156,11 @@ async function msStart(debug) {
       const lp = await msProfileNamed(e.path, e.target);
       if (debug && e.action === 'Start') {
         const r = await api.capture(`dotnet msbuild "${e.path}" -getProperty:TargetPath -p:Configuration=${cfg}`, dirName(e.path));
-        const program = (r.stdout || '').trim().split(/\r?\n/).filter(Boolean).pop();
-        if (!r.ok || !program) { log(`[${name}] Could not find the built program: ${r.stderr || r.stdout}\n`, 'stderr'); continue; }
-        const config = { type: 'coreclr', request: 'launch', program, cwd: lp ? lp.cwd : dirName(e.path), args: lp ? lp.args : [], env: { DOTNET_ENVIRONMENT: 'Development', ...(lp ? lp.env : {}) }, console: 'internalConsole', justMyCode: true, stopAtEntry: false };
+        const built = (r.stdout || '').trim().split(/\r?\n/).filter(Boolean).pop();
+        if (!r.ok || !built) { log(`[${name}] Could not find the built program: ${r.stderr || r.stdout}\n`, 'stderr'); continue; }
+        const ex = lp && lp.executable ? lpExecutable(lp, e.path, built) : null;
+        const program = ex && ex.exe ? ex.exe : built;
+        const config = { type: 'coreclr', request: 'launch', program, cwd: lp ? lp.cwd : dirName(e.path), args: ex ? ex.args : lp ? lp.args : [], env: { DOTNET_ENVIRONMENT: 'Development', ...(lp ? lp.env : {}) }, console: 'internalConsole', justMyCode: true, stopAtEntry: false };
         log(`[${name}] Debugging${lp ? ` (launch profile ${lp.name}${lp.env.ASPNETCORE_URLS ? `, ${lp.env.ASPNETCORE_URLS}` : ''})` : ''}\n`, 'info');
         const s = await createSession('coreclr', null, config.cwd);
         if (!s) continue;
@@ -173,9 +175,15 @@ async function msStart(debug) {
         updateDebugUI();
         try { await initSession(s, 'launch', config); } catch (err) { log(`[${name}] Could not start debugging: ${err.message}\n`, 'stderr'); }
       } else {
-        const command = `dotnet run --no-build --project "${e.path}" -c ${cfg}${lp ? ` --launch-profile "${lp.name}"` : ''}`;
+        let command = `dotnet run --no-build --project "${e.path}" -c ${cfg}${lp ? ` --launch-profile "${lp.name}"` : ''}`;
+        let runOpts = { cwd: dirName(e.path) };
+        if (lp && lp.executable && lp.exe) {
+          const ex = lpExecutable(lp, e.path, await lpTargetPath(e.path));
+          command = [quote(ex.exe), ...ex.args.map(lpQuoteArg)].join(' ');
+          runOpts = { cwd: lp.cwd, env: { DOTNET_ENVIRONMENT: 'Development', ...lp.env } };
+        }
         log(`[${name}] > ${command}\n`, 'info');
-        const id = await api.run({ command, cwd: dirName(e.path) });
+        const id = await api.run({ command, ...runOpts });
         MS.procs.push({ id, name, midLine: false });
         if (lp && lp.browserUrl) MS.browsers.set(`p:${id}`, lp.browserUrl);
       }

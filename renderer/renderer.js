@@ -470,7 +470,7 @@ function commandFor(kind) {
 
 // Runs build/rebuild/clean/run. Resolves with the exit code when the process ends (null if it could not start).
 let execDone = null;
-async function exec(kind, commandOverride, env) {
+async function exec(kind, commandOverride, env, cwdOverride) {
   if (state.runId) { status('A process is already running. Stop it first (Shift+F5).'); return null; }
   const command = commandOverride || commandFor(kind);
   if (!command) { log(`Nothing to ${kind}: open a project folder or a runnable file.\n`, 'info'); showPanel('output'); return null; }
@@ -478,7 +478,7 @@ async function exec(kind, commandOverride, env) {
   if (kind !== 'run') { state.errors = []; renderErrors(); }
   showPanel('output');
   log(`\n------ ${kind[0].toUpperCase() + kind.slice(1)} started: ${new Date().toLocaleTimeString()} ------\n> ${command}\n`, 'info');
-  const cwd = state.root || (state.active && dirName(state.active.path));
+  const cwd = cwdOverride || state.root || (state.active && dirName(state.active.path));
   state.runKind = kind;
   const done = new Promise((resolve) => { execDone = resolve; });
   state.runId = await api.run(env ? { command, cwd, env } : { command, cwd });

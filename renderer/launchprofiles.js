@@ -19,8 +19,8 @@ function lpSplitArgs(s) {
   return out;
 }
 
-// the profiles that run the project itself, and "Container (Dockerfile)" ones (commandName Docker: containerdebug.js);
-// IIS Express profiles need another host
+// the profiles that run the project itself, "Executable" ones (another program, e.g. a host that loads the project's
+// output) and "Container (Dockerfile)" ones (commandName Docker: containerdebug.js); IIS Express / WSL profiles need another host
 async function lpProfiles(csproj) {
   if (!csproj) return [];
   const file = `${dirName(csproj)}${sep()}Properties${sep()}launchSettings.json`;
@@ -28,7 +28,7 @@ async function lpProfiles(csproj) {
   try { text = await api.readFile(file); } catch { return []; }
   try {
     const json = lpParse(text);
-    return Object.entries(json.profiles || {}).filter(([, p]) => !p.commandName || p.commandName === 'Project' || p.commandName === 'Docker').map(([name, p]) => ({ name, ...p, file, container: p.commandName === 'Docker' }));
+    return Object.entries(json.profiles || {}).filter(([, p]) => !p.commandName || ['Project', 'Docker', 'Executable'].includes(p.commandName)).map(([name, p]) => ({ name, ...p, file, container: p.commandName === 'Docker', executable: p.commandName === 'Executable' }));
   } catch (e) { status(`launchSettings.json could not be read: ${e.message}`); return []; }
 }
 const lpKey = (csproj) => `nova.launchProfile:${normPathKey(csproj)}`;
@@ -60,13 +60,50 @@ function lpApply(profile, csproj) {
     const lu = profile.launchUrl || '';
     browserUrl = /^https?:\/\//i.test(lu) ? lu : `${base}/${lu.replace(/^\//, '')}`.replace(/\/$/, lu ? '' : '/');
   }
-  return { name: profile.name, env, args: lpSplitArgs(profile.commandLineArgs), cwd, browserUrl };
+  const out = { name: profile.name, env, args: lpSplitArgs(profile.commandLineArgs), cwd, browserUrl };
+  if (profile.executable || profile.commandName === 'Executable') { out.executable = true; out.exe = profile.executablePath || ''; }
+  return out;
+}
+// Executable profiles: $(ProjectDir), $(TargetDir), $(TargetPath), $(TargetFileName) and %VAR% (from the profile's
+// environment) in the program path and arguments; a relative program path with a folder in it is under the project folder
+function lpExpand(s, csproj, target, env = {}) {
+  const projDir = dirName(csproj);
+  const tdir = target ? dirName(target) : projDir;
+  return String(s || '')
+    .replace(/\$\(ProjectDir\)[\\/]?/gi, `${projDir}${sep()}`).replace(/\$\(TargetDir\)[\\/]?/gi, `${tdir}${sep()}`)
+    .replace(/\$\(TargetPath\)/gi, target || '').replace(/\$\(TargetFileName\)/gi, target ? baseName(target) : '')
+    .replace(/%(\w+)%/g, (m, n) => (n in env ? env[n] : m));
+}
+function lpExecutable(lp, csproj, target) {
+  let exe = lpExpand(lp.exe, csproj, target, lp.env).trim();
+  if (exe && /[\\/]/.test(exe) && !/^([a-zA-Z]:)?[\\/]/.test(exe)) exe = `${dirName(csproj)}${sep()}${exe}`;
+  return { exe, args: lp.args.map((a) => lpExpand(a, csproj, target, lp.env)) };
+}
+const lpQuoteArg = (a) => (a === '' || /[\s"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a);
+// the built program of a project (TargetPath), for $(TargetPath) and friends
+async function lpTargetPath(csproj) {
+  const pb = typeof cmProjectBuild === 'function' ? cmProjectBuild(csproj) : { cfg: $('#config').value || 'Debug', plat: null };
+  const r = await api.capture(`dotnet msbuild "${csproj}" -getProperty:TargetPath -p:Configuration=${pb.cfg}${pb.plat ? ` -p:Platform=${pb.plat}` : ''}`, dirName(csproj));
+  return r.ok ? (r.stdout || '').trim().split(/\r?\n/).filter(Boolean).pop() || null : null;
+}
+// Ctrl+F5 with an Executable profile: build the project, then start the program with the profile's arguments, folder and environment
+async function lpRunExecutable(csproj, lp) {
+  if (!lp.exe) { status(`Launch profile ${lp.name} has no executable: set it in Debug > Launch Profiles`); return null; }
+  const pb = typeof cmProjectBuild === 'function' ? cmProjectBuild(csproj) : { cfg: $('#config').value || 'Debug', plat: null };
+  const code = await exec('build', `dotnet build "${csproj}" -c ${pb.cfg}${pb.plat ? ` -p:Platform=${pb.plat}` : ''}`);
+  if (code !== 0) { status('Build failed. Fix the errors and try again.'); return code; }
+  const target = await lpTargetPath(csproj);
+  const { exe, args } = lpExecutable(lp, csproj, target);
+  log(`Launch profile: ${lp.name} (Executable)\n`, 'info');
+  lpOpenBrowserWhenReady(lp.browserUrl);
+  return exec('run', [quote(exe), ...args.map(lpQuoteArg)].join(' '), { DOTNET_ENVIRONMENT: 'Development', ...lp.env }, lp.cwd);
 }
 
 // for the debugger / profiler: everything at once (null when the project has no launch profile)
 async function lpForProject(csproj) {
   const p = await lpSelected(csproj);
   if (p && p.container) return { name: p.name, container: true, profile: p };
+  // (the profiler and other callers that only know Project profiles get the project's own environment and arguments)
   return p ? lpApply(p, csproj) : null;
 }
 
@@ -97,7 +134,7 @@ async function lpPick(anchor) {
   const cur = await lpSelected(proj);
   const r = anchor ? anchor.getBoundingClientRect() : { left: 200, bottom: 40 };
   popup(r.left, r.bottom, [
-    ...list.map((p) => ({ label: `${p === cur || p.name === cur.name ? '● ' : '   '}${p.container ? '🐳 ' : ''}${p.name}${p.applicationUrl ? `  (${p.applicationUrl.split(';')[0]})` : p.container ? '  (runs in a container)' : ''}`, run: () => { try { localStorage.setItem(lpKey(proj), p.name); } catch { /* */ } status(`Launch profile: ${p.name}`); lpRender(); } })),
+    ...list.map((p) => ({ label: `${p === cur || p.name === cur.name ? '● ' : '   '}${p.container ? '🐳 ' : p.executable ? '⚙ ' : ''}${p.name}${p.executable ? `  (${p.executablePath ? baseName(p.executablePath) : 'Executable'})` : p.applicationUrl ? `  (${p.applicationUrl.split(';')[0]})` : p.container ? '  (runs in a container)' : ''}`, run: () => { try { localStorage.setItem(lpKey(proj), p.name); } catch { /* */ } status(`Launch profile: ${p.name}`); lpRender(); } })),
     '-',
     { label: 'Open launchSettings.json', run: () => openFile(list[0].file) }
   ]);
@@ -109,7 +146,7 @@ async function lpRender() {
   const proj = state.project && state.project.type === 'dotnet' ? state.project.startup : null;
   const p = proj ? await lpSelected(proj) : null;
   el.classList.toggle('hidden', !p);
-  if (p) { el.textContent = `${p.container ? '🐳 ' : ''}${p.name} ▾`; el.title = `Launch profile: ${p.name}${p.applicationUrl ? `\n${p.applicationUrl}` : ''}\nClick to choose another (Properties/launchSettings.json)`; }
+  if (p) { el.textContent = `${p.container ? '🐳 ' : p.executable ? '⚙ ' : ''}${p.name} ▾`; el.title = `Launch profile: ${p.name}${p.executable ? `\nExecutable: ${p.executablePath || '(not set)'}` : ''}${p.applicationUrl ? `\n${p.applicationUrl}` : ''}\nClick to choose another (Properties/launchSettings.json)`; }
 }
 $('#lpProfile').addEventListener('click', (e) => { e.stopPropagation(); lpPick(e.currentTarget); });
 bus.on('folder', () => setTimeout(lpRender, 0));
@@ -119,7 +156,11 @@ Object.assign(commands, { launchProfile: () => lpPick($('#lpProfile')) });
 const lpOrigRunNoDebug = commands.runNoDebug;
 commands.runNoDebug = async (...a) => {
   const proj = state.project && state.project.type === 'dotnet' ? state.project.startup : null;
-  if (proj && !state.runId && !DBG.root) { const lp = await lpForProject(proj); if (lp && !lp.container) lpOpenBrowserWhenReady(lp.browserUrl); }
+  if (proj && !state.runId && !DBG.root && !(typeof MS !== 'undefined' && MS.active)) {
+    const lp = await lpForProject(proj);
+    if (lp && lp.executable && !isRemotePath(proj)) return lpRunExecutable(proj, lp);
+    if (lp && !lp.container) lpOpenBrowserWhenReady(lp.browserUrl);
+  }
   return lpOrigRunNoDebug(...a);
 };
 // keep the profile button next to the startup project

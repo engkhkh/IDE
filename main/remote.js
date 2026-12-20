@@ -222,7 +222,7 @@ async function mkdirp(sftp, p) {
   await mkdirp(sftp, rdir(p));
   try { await sftpCall(sftp, 'mkdir', p); } catch (e) { try { await sftpCall(sftp, 'stat', p); } catch { throw e; } }
 }
-async function writeFile(uri, content) { const { c, u } = conn(uri); await mkdirp(c.sftp, rdir(u.path)); await sftpCall(c.sftp, 'writeFile', u.path, Buffer.from(String(content), 'utf8')); }
+async function writeFile(uri, content) { const { c, u } = conn(uri); await mkdirp(c.sftp, rdir(u.path)); await sftpCall(c.sftp, 'writeFile', u.path, Buffer.isBuffer(content) ? content : Buffer.from(String(content), 'utf8')); }
 async function createFile(uri) {
   const { c, u } = conn(uri);
   const h = await sftpCall(c.sftp, 'open', u.path, 'wx');

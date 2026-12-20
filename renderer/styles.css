@@ -261,7 +261,11 @@ body.theme-light .monaco-editor .dbg-current-line { background: rgba(255, 238, 0
 .pp-tabs button { text-align: left; background: none; border: 0; padding: 6px 14px; color: inherit; cursor: pointer; }
 .pp-tabs button.active { background: var(--sel, rgba(0,120,212,.25)); font-weight: 600; }
 .pp-pages { flex: 1; padding: 10px 16px; overflow: auto; max-height: 60vh; }
-.pp-row { display: grid; grid-template-columns: 220px 1fr; align-items: center; gap: 10px; margin: 6px 0; }
+.pp-row { display: grid; grid-template-columns: 220px 1fr auto; align-items: center; gap: 4px 10px; margin: 6px 0; }
+.pp-row .pp-percfg { grid-column: 2 / 4; font-size: 11px; opacity: .75; color: var(--accent, #3794ff); }
+.pp-key-btns { display: flex; gap: 6px; }
+.pp-config-row { padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.pp-resx-row { display: flex; align-items: center; gap: 10px; margin: 8px 0 12px; }
 .pp-row input[type=text], .pp-row select, .pp-row textarea { width: 100%; box-sizing: border-box; }
 .pp-row.pp-bool input { justify-self: start; }
 .pp-order li { margin: 4px 0; }
@@ -1001,3 +1005,4 @@ body.theme-hc .tab.active { outline: 1px solid var(--accent); }
 .le-env-add { align-self: flex-start; }
 .le-use-row { margin-top: 10px; }
 .le-msg { grid-column: 1 / -1; min-height: 1.2em; margin-top: 6px; }
+.le-exe-row { display: flex; gap: 6px; } .le-exe-row input { flex: 1; }

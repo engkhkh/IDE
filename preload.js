@@ -97,6 +97,8 @@ contextBridge.exposeInMainWorld('ide', {
     dotnet: invoke('dotnet:run'),
     props: invoke('proj:props'),
     setProps: invoke('proj:setProps'),
+    newKey: invoke('proj:newKey'),
+    addResources: invoke('proj:addResources'),
     exclude: invoke('proj:exclude'),
     rename: invoke('proj:rename'),
     userSecrets: invoke('proj:userSecrets'),
