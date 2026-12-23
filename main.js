@@ -235,13 +235,15 @@ const MENU = [
     '-',
     { label: 'Switch Solution Explorer View (Solution / Folder)', cmd: 'toggleSolutionView' },
     { label: 'Show All Files', cmd: 'toggleShowAllFiles' },
-    { label: 'Sync with Active Document', chord: 'Ctrl+[, S', cmd: 'syncActiveDocument' }
+    { label: 'Sync with Active Document', chord: 'Ctrl+[, S', cmd: 'syncActiveDocument' },
+    { label: 'New Solution Explorer View', cmd: 'newSolutionExplorerView' }
   ]],
   ['&Build', [
     { label: 'Build Solution', key: 'Ctrl+Shift+B', cmd: 'build' },
     { label: 'Rebuild Solution', cmd: 'rebuild' },
     { label: 'Publish...', cmd: 'publish' },
     { label: 'Clean Solution', cmd: 'clean' },
+    { label: 'Run Code Analysis on Solution', key: 'Alt+F11', cmd: 'runCodeAnalysis' },
     '-',
     { label: 'Configuration Manager...', cmd: 'configurationManager' }
   ]],

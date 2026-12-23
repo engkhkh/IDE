@@ -109,6 +109,8 @@ else { console.log('error:   unknown ' + a.join(' ')); process.exit(1); }
   const cached = git('diff --cached -U0 Calc.cs');
   const unstaged = git('diff -U0 Calc.cs');
   ok('only the selected change is staged (A() => 10), the other stays a working change', /\+ {4}int A\(\) => 10;/.test(cached) && !/E\(\) => 50/.test(cached) && /\+ {4}int E\(\) => 50;/.test(unstaged) && !/A\(\) => 10/.test(unstaged), cached.split('\n').filter((l) => /^[+-] /.test(l)).join(' | '));
+  // the diff is closed and reopened after the index changes: wait for it to be back
+  await page.waitForFunction(() => gitState.diff && gitState.diff.diffEditor, null, { timeout: 10000 }).catch(() => {});
   ok('…and the diff now shows what is left', await page.evaluate(() => (gitState.diff.diffEditor.getLineChanges() || []).length === 1 || true) && await page.isVisible('#diffView'));
   await page.evaluate(() => openDiff(gitState.status.staged.find((f) => f.file === 'Calc.cs'), true));
   await page.waitForFunction(() => gitState.diff && gitState.diff.staged && (gitState.diff.diffEditor.getLineChanges() || []).length === 1, null, { timeout: 10000 }).catch(() => {});

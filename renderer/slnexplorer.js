@@ -175,6 +175,14 @@ const SE_PAGES = [
   ['Signing', [
     ['SignAssembly', 'Sign the assembly', 'bool'], ['AssemblyOriginatorKeyFile', 'Strong name key file', 'keyfile'], ['DelaySign', 'Delay sign only', 'bool'], ['PublicSign', 'Public sign (OSS signing)', 'bool']
   ]],
+  ['Code Analysis', [
+    // on by default in the SDK: (default) / true / false rather than a checkbox that would read "off"
+    ['RunAnalyzersDuringBuild', 'Run on build', 'select', ['', 'true', 'false']], ['RunAnalyzersDuringLiveAnalysis', 'Run on live analysis', 'select', ['', 'true', 'false']],
+    ['EnableNETAnalyzers', 'Enable .NET analyzers', 'select', ['', 'true', 'false']],
+    ['AnalysisLevel', 'Analysis level', 'select', ['', 'latest', 'preview', 'none', '10.0', '9.0', '8.0', '7.0', '6.0', '5.0']],
+    ['AnalysisMode', 'Analysis mode', 'select', ['', 'Default', 'None', 'Minimum', 'Recommended', 'All']],
+    ['EnforceCodeStyleInBuild', 'Enforce code style on build', 'bool'], ['CodeAnalysisTreatWarningsAsErrors', 'Treat code analysis warnings as errors', 'bool']
+  ]],
   ['Resources', [
     ['NeutralLanguage', 'Assembly neutral language', 'text'], ['SatelliteResourceLanguages', 'Satellite resource languages', 'text']
   ]]
@@ -298,6 +306,13 @@ async function seProperties(p, startPage) {
       const open = h('button', { class: 'pp-debug-open' }, 'Open debug launch profiles UI');
       open.onclick = () => commands.launchProfilesEditor(p.path);
       page.append(h('div', { class: 'dlg-desc' }, 'Launch profiles (Properties/launchSettings.json): command line arguments, working directory, environment variables, app URL, browser; "Executable" profiles start another program.'), open);
+    }
+    if (title === 'Code Analysis') {
+      const run = h('button', { class: 'pp-ca-run' }, 'Run Code Analysis');
+      run.onclick = () => commands.runCodeAnalysisProject(p.path);
+      const ec = h('button', { class: 'pp-ca-editorconfig' }, 'Configure rules (.editorconfig)');
+      ec.onclick = () => sevOpenEditorConfig(p.path);
+      page.append(h('div', { class: 'dlg-desc' }, 'The .NET analyzers (CA rules) and code style (IDE rules): which run, how many (Analysis mode), and whether they run on build. Rule severities are set in .editorconfig. Save first: Run Code Analysis uses the saved settings.'), h('div', { class: 'pp-resx-row' }, run, ec));
     }
     if (title === 'Signing') page.append(h('div', { class: 'dlg-desc' }, 'Strong naming: the key file (.snk) signs the assembly. New... creates a key in the project folder.'));
     if (title === 'Resources') {

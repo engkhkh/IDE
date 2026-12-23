@@ -153,6 +153,8 @@ const COMMAND_LIST = [
   ['projectBuildOrder', 'Solution: Project Build Order...', ''],
   ['projectDependencies', 'Solution: Project Dependencies...', ''],
   ['configurationManager', 'Build: Configuration Manager...', ''],
+  ['runCodeAnalysis', 'Build: Run Code Analysis on Solution', 'Alt+F11'],
+  ['newSolutionExplorerView', 'View: New Solution Explorer View', ''],
   ['launchProfilesEditor', 'Debug: Launch Profiles (Debug Properties)...', ''],
   ['solutionExplorerBack', 'Solution Explorer: Back (Scope)', ''],
   ['solutionExplorerForward', 'Solution Explorer: Forward (Scope)', ''],

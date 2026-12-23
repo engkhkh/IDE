@@ -1006,3 +1006,12 @@ body.theme-hc .tab.active { outline: 1px solid var(--accent); }
 .le-use-row { margin-top: 10px; }
 .le-msg { grid-column: 1 / -1; min-height: 1.2em; margin-top: 6px; }
 .le-exe-row { display: flex; gap: 6px; } .le-exe-row input { flex: 1; }
+
+/* New Solution Explorer View (solutionviews.js) */
+.sev-panel { position: fixed; width: 360px; height: 460px; min-width: 220px; min-height: 160px; resize: both; overflow: hidden; display: flex; flex-direction: column;
+  background: var(--sidebar, var(--bg)); border: 1px solid var(--border); box-shadow: 0 6px 24px rgba(0,0,0,.35); z-index: 60; }
+.sev-head { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; cursor: move; background: var(--titlebar, var(--panel)); border-bottom: 1px solid var(--border); font-size: 12px; user-select: none; }
+.sev-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sev-close { background: none; border: 0; color: inherit; cursor: pointer; }
+.sev-tree { flex: 1; overflow: auto; padding: 2px 0; }
+.sev-empty { padding: 12px; opacity: .7; }

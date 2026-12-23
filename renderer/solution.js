@@ -356,6 +356,8 @@ function projectMenu(x, y, p) {
     ...seDependencyItems(p),
     { label: 'Rename', run: () => seRenameProject(p) },
     { label: 'Scope to This', run: () => commands.scopeToThis({ type: 'project', path: p.path }) },
+    { label: 'New Solution Explorer View', run: () => commands.newSolutionExplorerView({ type: 'project', path: p.path }) },
+    { label: 'Analyze and Code Cleanup > Run Code Analysis', run: () => commands.runCodeAnalysisProject(p.path) },
     { label: 'Build Dependencies > Project Dependencies...', run: () => commands.projectDependencies(p.path), disabled: !SOL.model.path },
     { label: 'Open in Terminal', run: () => window.openTerminalAt(dirName(p.path)) },
     { label: 'Open Folder in File Explorer', run: () => api.reveal(p.path) },
@@ -389,7 +391,7 @@ function packageMenu(x, y, p, pk) {
 contextMenuExtras = (node, dir) => {
   if (!SOL.model || SOL.view !== 'solution' || !owningProject(dir)) return [];
   return [['Add Class...', () => addItem(dir, 'class')], ['Add New Item...', () => addNewItemDialog(dir)], ...(typeof seItemMenu === 'function' ? seItemMenu(node) : []),
-    ...(node.entry.isDir && commands.scopeToThis ? [['Scope to This', () => commands.scopeToThis({ type: 'dir', path: node.entry.path })]] : [])];
+    ...(node.entry.isDir && commands.scopeToThis ? [['Scope to This', () => commands.scopeToThis({ type: 'dir', path: node.entry.path })], ['New Solution Explorer View', () => commands.newSolutionExplorerView({ type: 'dir', path: node.entry.path })]] : [])];
 };
 
 function owningProject(dir) {

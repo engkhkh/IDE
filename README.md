@@ -344,6 +344,20 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## New Solution Explorer View, Code Analysis (Phase 42)
+
+- **New Solution Explorer View** (project or folder right-click menu, View menu): another Solution Explorer window
+  rooted at that project or folder, as in Visual Studio. Views float over the editor, move by their title bar, resize
+  from the corner and close with ✕; their rows work like the main tree's (open files, context menus) and follow
+  changes to the solution. Several can be open; the main tree is not affected (unlike Scope to This).
+- **Properties ▸ Code Analysis**: run on build / on live analysis, enable .NET analyzers, analysis level, analysis
+  mode (Default, None, Minimum, Recommended, All), enforce code style on build, treat code analysis warnings as errors;
+  *Configure rules* opens the nearest `.editorconfig` (or creates one next to the solution with `root = true`) for
+  rule severities such as `dotnet_diagnostic.CA1822.severity = warning`.
+- **Run Code Analysis**: Build ▸ Run Code Analysis on Solution (Alt+F11), and per project (Analyze and Code Cleanup ▸
+  Run Code Analysis, or the button on the Code Analysis page): a rebuild with the analyzers on — also when the project
+  turns them off during build — whose CA / IDE warnings go to the Error List, with a summary of the rules found.
+
 ## Properties per configuration, Signing, Resources, Executable launch profiles (Phase 41)
 
 - **Build page per configuration**: project Properties ▸ Build has a *Configuration* box (All configurations,

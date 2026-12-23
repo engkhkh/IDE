@@ -712,7 +712,8 @@ const PROPERTY_NAMES = ['AssemblyName', 'RootNamespace', 'TargetFramework', 'Tar
   'Nullable', 'ImplicitUsings', 'LangVersion', 'TreatWarningsAsErrors', 'WarningLevel', 'NoWarn', 'DefineConstants', 'AllowUnsafeBlocks', 'GenerateDocumentationFile', 'Optimize',
   'PackageId', 'Version', 'Authors', 'Company', 'Product', 'Description', 'Copyright', 'PackageTags', 'PackageLicenseExpression', 'PackageProjectUrl', 'RepositoryUrl', 'GeneratePackageOnBuild',
   'UserSecretsId', 'InvariantGlobalization', 'PublishAot', 'SignAssembly', 'AssemblyOriginatorKeyFile', 'DelaySign', 'PublicSign', 'NeutralLanguage', 'SatelliteResourceLanguages',
-  'DebugType', 'DebugSymbols', 'PlatformTarget', 'Prefer32Bit', 'CheckForOverflowUnderflow', 'Deterministic', 'OutputPath'];
+  'DebugType', 'DebugSymbols', 'PlatformTarget', 'Prefer32Bit', 'CheckForOverflowUnderflow', 'Deterministic', 'OutputPath',
+  'RunAnalyzersDuringBuild', 'RunAnalyzersDuringLiveAnalysis', 'EnableNETAnalyzers', 'AnalysisLevel', 'AnalysisMode', 'EnforceCodeStyleInBuild', 'CodeAnalysisTreatWarningsAsErrors'];
 
 const q = (p) => `"${p}"`;
 module.exports = {
