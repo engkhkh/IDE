@@ -244,6 +244,8 @@ const MENU = [
     { label: 'Publish...', cmd: 'publish' },
     { label: 'Clean Solution', cmd: 'clean' },
     { label: 'Run Code Analysis on Solution', key: 'Alt+F11', cmd: 'runCodeAnalysis' },
+    { label: 'Run Code Cleanup on Solution', cmd: 'codeCleanupSolution' },
+    { label: 'Configure Code Cleanup...', cmd: 'configureCodeCleanup' },
     '-',
     { label: 'Configuration Manager...', cmd: 'configurationManager' }
   ]],
@@ -519,6 +521,8 @@ ipc.handle('fs:createFile', async (_e, p) => { if (remote.isRemote(p)) return re
 ipc.handle('fs:createDir', async (_e, p) => { if (remote.isRemote(p)) return remote.createDir(p); await fs.mkdir(p, { recursive: true }); return p; });
 ipc.handle('fs:rename', (_e, from, to) => (remote.isRemote(from) ? remote.rename(from, to) : fs.rename(from, to)));
 ipc.handle('fs:trash', (_e, p) => (remote.isRemote(p) ? remote.remove(p) : shell.trashItem(p)));
+// a temporary file of Nova's own (Code Cleanup's .globalconfig): deleted for good, not to the Recycle Bin
+ipc.handle('fs:removeTemp', (_e, p) => (/[\\/]\.globalconfig$/.test(p) ? (remote.isRemote(p) ? remote.remove(p) : fs.unlink(p)) : Promise.reject(new Error('not a temporary file'))));
 ipc.handle('fs:reveal', (_e, p) => (remote.isRemote(p) ? false : shell.showItemInFolder(p)));
 
 // ---------- Project detection ----------

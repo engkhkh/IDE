@@ -110,6 +110,7 @@ function seGlob(pattern, rel) {
 function seRelInProject(p, file) { return file.slice(dirName(p.path).length + 1).replace(/\//g, '\\'); }
 function seIsExcluded(entry) {
   const p = owningProject(dirName(entry.path));
+  if (p && p.info && p.info.kind === 'shared' && typeof shpIsExcluded === 'function') return shpIsExcluded(p, entry);
   const removes = p && p.info && p.info.removes;
   if (!removes || !removes.length) return false;
   const rel = seRelInProject(p, entry.path);
@@ -122,6 +123,7 @@ function seItemMenu(node) {
   const p = owningProject(dirName(e.path));
   if (!p || p.unloaded || /^(bin|obj)$/i.test(e.name || baseName(e.path))) return [];
   const excluded = seIsExcluded({ path: e.path, isDir: e.isDir });
+  if (p.info && p.info.kind === 'shared') return [[excluded ? 'Include In Project' : 'Exclude From Project', async () => { if (await shpSetItem(p, e.path, excluded, !!e.isDir)) { status(`${excluded ? 'Included' : 'Excluded'} ${baseName(e.path)} ${excluded ? 'in' : 'from'} ${p.name}`); await refreshProject(p.path); } }]];
   return [[excluded ? 'Include In Project' : 'Exclude From Project', async () => {
     const r = await api.sln.exclude(p.path, seRelInProject(p, e.path), !!e.isDir, excluded);
     if (r.error) { log(`${r.error}\n`, 'stderr'); status('Could not change the project file'); return; }

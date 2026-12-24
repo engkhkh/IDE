@@ -213,7 +213,7 @@ commands.configurationManager = () => {
     const tb = h('tbody');
     const allCfgs = [...new Set(['Debug', 'Release', ...cfgs, ...Object.values(w.projects).flatMap((pm) => Object.values(pm.map).map((e) => e.cfg))])].filter(Boolean);
     const allPlats = [...new Set([...CM_PLATFORMS, ...plats, ...Object.values(w.projects).flatMap((pm) => Object.values(pm.map).map((e) => e.plat))])].filter(Boolean);
-    for (const p of projects()) {
+    for (const p of projects().filter((x) => !(x.info && x.info.kind === 'shared'))) {
       const pm = w.projects[p.path];
       const e = pm.map[sc] || (pm.map[sc] = { cfg: activeCfg, plat: 'Any CPU', build: true, deploy: false });
       const c = h('select', { class: 'cm-pcfg' }, ...allCfgs.map((x) => h('option', { value: x }, x)));
@@ -265,7 +265,7 @@ commands.projectDependencies = (projPath) => {
   let cur = projectByPath(projPath || SOL.selectedProject || '') || projects()[0];
   if (!cur) return status('The solution has no projects');
   const body = h('div', { class: 'cm-body' });
-  const sel = h('select', { id: 'pdProject' }, ...projects().map((p) => h('option', { value: p.path }, p.name)));
+  const sel = h('select', { id: 'pdProject' }, ...projects().filter((x) => !(x.info && x.info.kind === 'shared')).map((p) => h('option', { value: p.path }, p.name)));
   const list = h('div', { class: 'pd-list' });
   const msg = h('div', { class: 'dlg-desc cm-msg' });
   body.append(h('label', {}, 'Projects: ', sel), h('div', { class: 'dlg-desc' }, 'Depends on:'), list, msg);
@@ -274,7 +274,7 @@ commands.projectDependencies = (projPath) => {
     list.innerHTML = '';
     const refs = cmReferences(cur);
     const deps = w.projects[cur.path].deps;
-    for (const o of projects().filter((x) => x !== cur)) {
+    for (const o of projects().filter((x) => x !== cur && !(x.info && x.info.kind === 'shared'))) {
       const isRef = refs.includes(o);
       const cb = h('input', { type: 'checkbox', checked: isRef || deps.some((d) => samePath(d, o.path)), disabled: isRef });
       cb.onchange = () => {

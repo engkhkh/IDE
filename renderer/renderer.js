@@ -271,20 +271,21 @@ function showContextMenu(x, y, node) {
   const menu = $('#ctxMenu');
   const dir = node.entry.isDir ? node.entry.path : dirName(node.entry.path);
   const items = [
-    ['New File...', async () => { const n = await ask('New file name'); if (n) { const p = dir + sep() + n; await api.createFile(p); await renderTree(); openFile(p); } }],
+    ['New File...', async () => { const n = await ask('New file name'); if (n) { const p = dir + sep() + n; await api.createFile(p); if (typeof shpAfterFileOp === 'function') await shpAfterFileOp('create', p); await renderTree(); openFile(p); } }],
     ['New Folder...', async () => { const n = await ask('New folder name'); if (n) { await api.createDir(dir + sep() + n); await renderTree(); } }],
     ['Rename...', async () => {
       const n = await ask('Rename to', node.entry.name);
       if (n && n !== node.entry.name) {
         const t = state.tabs.find((t) => t.path === node.entry.path); if (t) await closeTab(t);
         await api.rename(node.entry.path, dirName(node.entry.path) + sep() + n);
+        if (typeof shpAfterFileOp === 'function') await shpAfterFileOp('rename', node.entry.path, dirName(node.entry.path) + sep() + n);
         await renderTree();
       }
     }],
     ['Delete', async () => {
       if (confirm(`Move "${node.entry.name}" to the Recycle Bin?`)) {
         const t = state.tabs.find((t) => t.path === node.entry.path); if (t) await closeTab(t);
-        await api.trash(node.entry.path); await renderTree();
+        await api.trash(node.entry.path); if (typeof shpAfterFileOp === 'function') await shpAfterFileOp('delete', node.entry.path); await renderTree();
       }
     }],
     ['Open in File Explorer', () => api.reveal(node.entry.path)],

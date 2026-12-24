@@ -9,7 +9,7 @@ const SOL = {
   reloadTimer: null,
   showAll: load('slnShowAll', false) // Show All Files: bin / obj and excluded items too
 };
-const KIND_ICON = { console: '🖥️', library: '📚', web: '🌐', wpf: '🪟', winforms: '🪟', maui: '📱', worker: '⚙️', test: '🧪', missing: '⚠️' };
+const KIND_ICON = { console: '🖥️', library: '📚', web: '🌐', wpf: '🪟', winforms: '🪟', maui: '📱', worker: '⚙️', test: '🧪', missing: '⚠️', shared: '🔗' };
 const projects = () => (SOL.model ? SOL.model.items.filter((i) => i.type === 'project') : []);
 const projectByPath = (p) => projects().find((x) => samePath(x.path, p));
 const runnable = () => projects().filter((p) => p.info && p.info.runnable && !p.unloaded);
@@ -148,7 +148,7 @@ renderTree = async function () { // eslint-disable-line no-func-assign
   return renderSolutionTree();
 };
 
-const HIDDEN_IN_PROJECT = /^(bin|obj|\.vs|\.vscode|\.idea|node_modules|TestResults)$|\.(csproj|fsproj|vbproj|user|suo)$/i;
+const HIDDEN_IN_PROJECT = /^(bin|obj|\.vs|\.vscode|\.idea|node_modules|TestResults)$|\.(csproj|fsproj|vbproj|shproj|projitems|user|suo)$/i;
 
 function solRow({ icon, label, depth, key, expandable, bold, dim, title, path, onClick, onContext, badge }) {
   const open = expandable && state.expanded.has(key);
@@ -252,20 +252,21 @@ async function renderProject(container, p, depth) {
   });
   container.append(r.row, r.kids);
   if (!r.open) return;
-  // Dependencies
-  const deps = solRow({ icon: '🔗', label: 'Dependencies', depth: depth + 1, key: `deps:${p.path}`, expandable: true, onContext: (x, y) => depsMenu(x, y, p) });
-  r.kids.append(deps.row, deps.kids);
+  // Dependencies (a shared project has none: it is compiled by the projects that reference it)
+  const deps = info.kind === 'shared' ? { open: false } : solRow({ icon: '🔗', label: 'Dependencies', depth: depth + 1, key: `deps:${p.path}`, expandable: true, onContext: (x, y) => depsMenu(x, y, p) });
+  if (deps.row) r.kids.append(deps.row, deps.kids);
   if (deps.open) {
     const groups = [
       ['Frameworks', '🎯', (info.frameworks || []).map((f) => ({ label: `${frameworkName(f)}`, title: f }))],
       ['Packages', '📦', (info.packages || []).map((pk) => ({ label: `${pk.id}${pk.version ? ` (${pk.version})` : ''}`, onContext: (x, y) => packageMenu(x, y, p, pk) }))],
-      ['Projects', '🔗', (info.references || []).map((ref) => ({ label: baseName(ref).replace(/\.\w+$/, ''), title: ref, onClick: () => revealProject(ref) }))]
+      ['Projects', '🔗', (info.references || []).map((ref) => ({ label: baseName(ref).replace(/\.\w+$/, ''), title: ref, onClick: () => revealProject(ref) }))],
+      ['Shared Projects', '🔗', (info.sharedRefs || []).map((ref) => ({ label: baseName(ref).replace(/\.\w+$/, ''), title: ref, onClick: () => revealProject(ref), onContext: typeof shpReferenceManager === 'function' ? (x, y) => popup(x, y, [{ label: 'Add Shared Project Reference...', run: () => shpReferenceManager(p) }]) : undefined }))]
     ];
     for (const [name, icon, list] of groups) {
       if (!list.length) continue;
       const g = solRow({ icon, label: name, depth: depth + 2, key: `deps:${p.path}:${name}`, expandable: true, onContext: name === 'Packages' ? (x, y) => depsMenu(x, y, p) : undefined });
       deps.kids.append(g.row, g.kids);
-      if (g.open) for (const it of list) { const x = solRow({ icon: name === 'Packages' ? '📦' : name === 'Projects' ? '🟪' : '🎯', label: it.label, depth: depth + 3, title: it.title, onClick: it.onClick, onContext: it.onContext }); g.kids.append(x.row); }
+      if (g.open) for (const it of list) { const x = solRow({ icon: name === 'Packages' ? '📦' : name === 'Projects' ? '🟪' : name === 'Shared Projects' ? '🔗' : '🎯', label: it.label, depth: depth + 3, title: it.title, onClick: it.onClick, onContext: it.onContext }); g.kids.append(x.row); }
     }
   }
   // the project's files (same rows as Folder view)
@@ -442,6 +443,7 @@ async function createItem(dir, tpl, fileName) {
   const file = dir + sep() + name;
   if (await api.exists(file)) { status(`${name} already exists`); return; }
   await api.writeFile(file, tpl.body(namespaceFor(dir), typeName));
+  if (typeof shpAfterFileOp === 'function') await shpAfterFileOp('create', file);
   await renderTree();
   await openFile(file, tpl.id === 'class' || tpl.id === 'interface' || tpl.id === 'struct' ? 5 : 1, 1);
   status(`Added ${name}`);

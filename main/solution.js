@@ -194,12 +194,144 @@ function parseProject(text, projPath) {
     path: projPath, name: tag('AssemblyName') || path.basename(projPath).replace(/\.\w+$/, ''),
     rootNamespace: tag('RootNamespace') || path.basename(projPath).replace(/\.\w+$/, '').replace(/[^\w.]/g, '_'),
     sdk, frameworks, outputType, kind, packages, references: refs, lang: langOf(projPath),
+    sharedRefs: sharedImports(text, projPath).map(projitemsToShproj),
     runnable: /^(Exe|WinExe)$/i.test(outputType) && !isTest
   };
 }
 
+
+// ---------------- Shared projects (.shproj + .projitems), as Visual Studio makes them ----------------
+// A shared project is not built itself: projects that reference it import its .projitems
+// (<Import Project="..\Shared\Shared.projitems" Label="Shared" />) and compile its items as their own.
+const SHARED_GUID = 'D954291E-2A0B-460D-934E-DC6B0785DB48';
+const THIS_DIR = '$(MSBuildThisFileDirectory)';
+// items of a .projitems: [{ type, rel }] (rel: relative to the .projitems folder, backslashes)
+function parseProjitems(text) {
+  const out = [];
+  const re = /<(\w+)\b[^>]*?\bInclude\s*=\s*"([^"]+)"[^>]*?\/?>/g;
+  let m;
+  while ((m = re.exec(text))) {
+    if (/^(Import|Project|PropertyGroup|ItemGroup)$/i.test(m[1])) continue;
+    const inc = xmlUnescape(m[2]);
+    out.push({ type: m[1], rel: (inc.startsWith(THIS_DIR) ? inc.slice(THIS_DIR.length) : inc).replace(/\//g, '\\') });
+  }
+  return out;
+}
+// the .projitems a .shproj imports (Label="Shared"), resolved
+function sharedImports(text, fromPath) {
+  const out = [];
+  const re = /<Import\b[^>]*\bProject\s*=\s*"([^"]+\.projitems)"[^>]*>/gi;
+  let m;
+  while ((m = re.exec(text))) if (/\bLabel\s*=\s*"Shared"/i.test(m[0])) out.push(rp.resolve(rp.dirname(fromPath), xmlUnescape(m[1]).replace(/\\/g, '/')));
+  return out;
+}
+const projitemsToShproj = (pi) => pi.replace(/\.projitems$/i, '.shproj');
+async function sharedProjectInfo(shproj, text) {
+  const pi = sharedImports(text, shproj)[0] || shproj.replace(/\.shproj$/i, '.projitems');
+  const piText = await rp.read(pi).catch(() => '');
+  const ns = (/<Import_RootNamespace>([^<]*)<\/Import_RootNamespace>/i.exec(piText) || [])[1];
+  const name = path.basename(shproj.replace(/\\/g, '/')).replace(/\.shproj$/i, '');
+  return {
+    path: shproj, name, kind: 'shared', lang: /CodeSharing\.VisualBasic/i.test(text) ? 'vb' : 'csharp', shared: true, projitems: pi,
+    items: parseProjitems(piText), rootNamespace: (ns || name).trim(), frameworks: [], packages: [], references: [], sharedRefs: [], removes: [], runnable: false, sdk: '', outputType: ''
+  };
+}
+// adds (or removes) one item of a shared project; a folder removes everything under it
+function setSharedItem(text, rel, include, type) {
+  const eol = eolOf(text);
+  rel = rel.replace(/\//g, '\\');
+  const has = parseProjitems(text).some((i) => i.rel.toLowerCase() === rel.toLowerCase());
+  if (include) {
+    if (has) return text;
+    const t = type || (/\.(cs|vb)$/i.test(rel) ? 'Compile' : /\.resx$/i.test(rel) ? 'EmbeddedResource' : 'None');
+    const line = `    <${t} Include="${xmlEscape(THIS_DIR + rel)}" />`;
+    // into the ItemGroup that has items already, else the last ItemGroup without a Label, else a new one
+    const groups = [...text.matchAll(/<ItemGroup\b([^>]*)>([\s\S]*?)<\/ItemGroup>/gi)].filter((g) => !/\bLabel\s*=/i.test(g[1]));
+    const g = groups.find((x) => /Include\s*=/.test(x[2])) || groups[groups.length - 1];
+    if (g) {
+      const close = g.index + g[0].lastIndexOf('</ItemGroup>');
+      const ls = text.lastIndexOf('\n', close - 1) + 1;
+      return text.slice(0, ls) + line + eol + text.slice(ls);
+    }
+    const close = text.lastIndexOf('</Project>');
+    return `${text.slice(0, close)}  <ItemGroup>${eol}${line}${eol}  </ItemGroup>${eol}${text.slice(close)}`;
+  }
+  const low = rel.toLowerCase();
+  return text.replace(/[ \t]*<(\w+)\b[^>]*?\bInclude\s*=\s*"([^"]+)"[^>]*?(?:\/>|>[\s\S]*?<\/\1>)[ \t]*\r?\n/g, (all, tag, inc) => {
+    if (/^(Import|Project)$/i.test(tag)) return all;
+    const i = xmlUnescape(inc);
+    const r = (i.startsWith(THIS_DIR) ? i.slice(THIS_DIR.length) : i).replace(/\//g, '\\').toLowerCase();
+    return r === low || r.startsWith(`${low}\\`) ? '' : all;
+  });
+}
+// a project's reference to a shared project (Visual Studio's Add > Shared Project Reference)
+function setSharedReference(text, projPath, projitems, add) {
+  const eol = eolOf(text);
+  const rel = rp.relative(rp.dirname(projPath), projitems).replace(/\//g, '\\');
+  const target = projitems.replace(/\\/g, '/').toLowerCase();
+  const has = sharedImports(text, projPath).some((x) => x.replace(/\\/g, '/').toLowerCase() === target);
+  if (add) {
+    if (has) return text;
+    const close = text.lastIndexOf('</Project>');
+    if (close < 0) throw new Error('not an MSBuild project file');
+    const ls = text.lastIndexOf('\n', close - 1) + 1;
+    return `${text.slice(0, ls).replace(/\s*$/, '')}${eol}${eol}  <Import Project="${xmlEscape(rel)}" Label="Shared" />${eol}${eol}${text.slice(ls)}`;
+  }
+  return text.replace(/(\r?\n)?[ \t]*<Import\b[^>]*\bProject\s*=\s*"([^"]+\.projitems)"[^>]*\/>[ \t]*(?=\r?\n)/gi, (all, _nl, p) => (/\bLabel\s*=\s*"Shared"/i.test(all) && rp.resolve(rp.dirname(projPath), xmlUnescape(p).replace(/\\/g, '/')).replace(/\\/g, '/').toLowerCase() === target ? '' : all))
+    .replace(new RegExp(`(${eol}){3,}`, 'g'), `${eol}${eol}`);
+}
+// a new shared project: Name/Name.shproj + Name/Name.projitems (Visual Studio's "Shared Project" template)
+function sharedProjectFiles(name, guid, lang = 'csharp', eol = '\r\n') {
+  const lg = lang === 'vb' ? 'VisualBasic' : 'CSharp';
+  const shproj = ['<?xml version="1.0" encoding="utf-8"?>', '<Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">',
+    '  <PropertyGroup Label="Globals">', `    <ProjectGuid>{${guid}}</ProjectGuid>`, '    <MinimumVisualStudioVersion>14.0</MinimumVisualStudioVersion>', '  </PropertyGroup>',
+    '  <Import Project="$(MSBuildExtensionsPath)\\$(MSBuildToolsVersion)\\Microsoft.Common.props" Condition="Exists(\'$(MSBuildExtensionsPath)\\$(MSBuildToolsVersion)\\Microsoft.Common.props\')" />',
+    '  <Import Project="$(MSBuildExtensionsPath32)\\Microsoft\\VisualStudio\\v$(VisualStudioVersion)\\CodeSharing\\Microsoft.CodeSharing.Common.Default.props" />',
+    '  <Import Project="$(MSBuildExtensionsPath32)\\Microsoft\\VisualStudio\\v$(VisualStudioVersion)\\CodeSharing\\Microsoft.CodeSharing.Common.props" />',
+    '  <PropertyGroup />', `  <Import Project="${xmlEscape(name)}.projitems" Label="Shared" />`,
+    `  <Import Project="$(MSBuildExtensionsPath32)\\Microsoft\\VisualStudio\\v$(VisualStudioVersion)\\CodeSharing\\Microsoft.CodeSharing.${lg}.targets" />`, '</Project>', ''].join(eol);
+  const projitems = ['<?xml version="1.0" encoding="utf-8"?>', '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">', '  <PropertyGroup>',
+    '    <MSBuildAllProjects Condition="\'$(MSBuildVersion)\' == \'\' Or \'$(MSBuildVersion)\' &lt; \'16.0\'">$(MSBuildAllProjects);$(MSBuildThisFileFullPath)</MSBuildAllProjects>',
+    '    <HasSharedItems>true</HasSharedItems>', `    <SharedGUID>${guid.toLowerCase()}</SharedGUID>`, '  </PropertyGroup>', '  <PropertyGroup Label="Configuration">',
+    `    <Import_RootNamespace>${xmlEscape(name.replace(/[^\w.]/g, '_'))}</Import_RootNamespace>`, '  </PropertyGroup>', '  <ItemGroup>', '  </ItemGroup>', '</Project>', ''].join(eol);
+  return { shproj, projitems };
+}
+// a project entry added to a .sln (shared projects have no configuration rows) / .slnx
+function addProjectToSln(text, typeGuid, name, rel, guid) {
+  const eol = eolOf(text);
+  const entry = `Project("{${typeGuid}}") = "${name}", "${rel.replace(/\//g, '\\')}", "{${guid.toUpperCase()}}"${eol}EndProject${eol}`;
+  const i = text.search(/^Global\s*$/m);
+  return i < 0 ? text + entry : text.slice(0, i) + entry + text.slice(i);
+}
+function addProjectToSlnx(text, rel) {
+  const eol = eolOf(text);
+  const close = text.lastIndexOf('</Solution>');
+  if (close < 0) throw new Error('not a .slnx solution');
+  const ls = text.lastIndexOf('\n', close - 1) + 1;
+  return `${text.slice(0, ls)}  <Project Path="${xmlEscape(rel.replace(/\\/g, '/'))}" />${eol}${text.slice(ls)}`;
+}
+async function newSharedProject(slnPath, dir, name, lang) {
+  const guid = require('crypto').randomUUID().toUpperCase();
+  const folder = rp.resolve(dir, name);
+  const shproj = rp.resolve(folder, `${name}.shproj`);
+  if (await rp.exists(shproj)) throw new Error(`${name}.shproj already exists`);
+  const slnText = slnPath ? await rp.read(slnPath) : '';
+  const f = sharedProjectFiles(name, guid, lang, slnText ? eolOf(slnText) : '\r\n');
+  await rp.write(shproj, f.shproj);
+  await rp.write(rp.resolve(folder, `${name}.projitems`), f.projitems);
+  if (slnPath) {
+    const rel = rp.relative(rp.dirname(slnPath), shproj);
+    await rp.write(slnPath, /\.slnx$/i.test(slnPath) ? addProjectToSlnx(slnText, rel) : addProjectToSln(slnText, SHARED_GUID, name, rel, guid));
+  }
+  return { ok: true, path: shproj };
+}
+
 async function projectInfo(projPath) {
-  try { return parseProject(await rp.read(projPath), projPath); }
+  try {
+    const text = await rp.read(projPath);
+    if (/\.shproj$/i.test(projPath)) return await sharedProjectInfo(projPath, text);
+    return parseProject(text, projPath);
+  }
   catch (e) { return { path: projPath, name: path.basename(projPath).replace(/\.\w+$/, ''), error: `Project file not found or unreadable (${e.code || e.message})`, frameworks: [], packages: [], references: [], kind: 'missing', lang: langOf(projPath), runnable: false }; }
 }
 
@@ -720,6 +852,7 @@ module.exports = {
   parseSln, parseSlnx, parseProject, compareVersions, newest, parseSlnf, slnfText, readProps, setProps, propertyGroups, projectConfigs, snkBlob, addResourcesItem, excludeItem, includeItem, removeTypesFor,
   renameInSln, renameInSlnx, renameReferences, renameProject, userSecrets, PROPERTY_NAMES,
   writeSlnConfig, writeSlnxConfig, slnxRules, slnxMap, saveSolutionConfig,
+  parseProjitems, sharedImports, setSharedItem, setSharedReference, sharedProjectFiles, addProjectToSln, addProjectToSlnx, SHARED_GUID,
   register({ ipcMain }) {
     ipcMain.handle('sln:find', (_e, root) => findSolutions(root));
     ipcMain.handle('sln:load', async (_e, p) => { try { return await loadSolution(p); } catch (e) { return { error: e.message }; } });
@@ -736,6 +869,10 @@ module.exports = {
     ipcMain.handle('proj:setProps', async (_e, p, props, cfg) => { try { const t = await rp.read(p); const out = setProps(t, props, cfg || null); if (out !== t) await rp.write(p, out); return { ok: true, changed: out !== t }; } catch (e) { return { error: e.message }; } });
     ipcMain.handle('proj:newKey', async (_e, file) => { try { await rp.writeBuffer(file, snkBlob()); return { ok: true, path: file }; } catch (e) { return { error: e.message }; } });
     ipcMain.handle('proj:addResources', async (_e, p) => { try { return await addResources(p); } catch (e) { return { error: e.message }; } });
+    // shared projects: an item in / out of the .projitems, a reference from a project, a new shared project
+    ipcMain.handle('proj:sharedItem', async (_e, projitems, rel, include) => { try { const t = await rp.read(projitems); const out = setSharedItem(t, rel, include); if (out !== t) await rp.write(projitems, out); return { ok: true, changed: out !== t }; } catch (e) { return { error: e.message }; } });
+    ipcMain.handle('proj:sharedRef', async (_e, p, projitems, add) => { try { const t = await rp.read(p); const out = setSharedReference(t, p, projitems, add); if (out !== t) await rp.write(p, out); return { ok: true, changed: out !== t }; } catch (e) { return { error: e.message }; } });
+    ipcMain.handle('sln:newShared', async (_e, sln, dir, name, lang) => { try { return await newSharedProject(sln, dir, name, lang); } catch (e) { return { error: e.message }; } });
     ipcMain.handle('proj:exclude', async (_e, p, rel, isDir, include) => {
       try { const t = await rp.read(p); const sdk = (/<Project\b[^>]*\bSdk\s*=\s*"([^"]+)"/i.exec(t) || [])[1]; const out = include ? includeItem(t, rel, isDir) : excludeItem(t, rel, isDir, sdk); if (out !== t) await rp.write(p, out); return { ok: true, changed: out !== t }; } catch (e) { return { error: e.message }; }
     });

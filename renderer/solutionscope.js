@@ -171,6 +171,7 @@ function sxMenu(x, y) {
         for (const i of items) {
           for (const t of state.tabs.filter((t) => t.path === i.path || (i.isDir && t.path && t.path.startsWith(i.path + sep())))) await closeTab(t);
           await api.trash(i.path);
+          if (typeof shpAfterFileOp === 'function') await shpAfterFileOp('delete', i.path);
         }
         sxClear();
         await renderTree();
@@ -185,6 +186,7 @@ async function sxExclude(list, include) {
   const touched = new Set();
   for (const { i, p } of list) {
     if (seIsExcluded({ path: i.path, isDir: i.isDir }) !== include) continue;
+    if (p.info && p.info.kind === 'shared') { if (await shpSetItem(p, i.path, include, !!i.isDir)) touched.add(p.path); continue; }
     const r = await api.sln.exclude(p.path, seRelInProject(p, i.path), !!i.isDir, include);
     if (r.error) { log(`${r.error}\n`, 'stderr'); continue; }
     touched.add(p.path);

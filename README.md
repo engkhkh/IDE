@@ -344,6 +344,22 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Shared projects, Code Cleanup (Phase 43)
+
+- **Shared projects** (`.shproj` + `.projitems`, Visual Studio's "Shared Project"): Solution ▸ *Add New Shared
+  Project...* creates one next to the solution and adds it to the `.sln` with Visual Studio's project type. Solution
+  Explorer lists only the items of its `.projitems` (Show All Files shows the others greyed; Include / Exclude From
+  Project edit the `.projitems`); Add Class, New File, Rename and Delete keep the `.projitems` in step. Projects use it
+  with *Add Shared Project Reference...* (an `<Import ... Label="Shared" />`), listed under Dependencies ▸ Shared
+  Projects. A shared project is not built itself (no Build / NuGet / Configuration Manager rows) — its files compile
+  into each project that references it.
+- **Code Cleanup**: *Run Code Cleanup* on the document (**Ctrl+K, Ctrl+E**, editor menu), a project (Analyze and Code
+  Cleanup ▸ Run Code Cleanup (Profile 1 / 2)) or the solution (Build menu). *Configure Code Cleanup* chooses the fixers
+  of two profiles: remove unnecessary usings, sort usings, file header, namespace style, `var` preferences,
+  accessibility modifiers, braces, expression bodies, readonly fields, unnecessary casts, "fix all warnings and errors
+  set in EditorConfig", format document. Fixes come from `dotnet format` with the preferences in `.editorconfig`;
+  the chosen rules apply whatever their severity; the editor shows the result as one undoable edit.
+
 ## New Solution Explorer View, Code Analysis (Phase 42)
 
 - **New Solution Explorer View** (project or folder right-click menu, View menu): another Solution Explorer window
