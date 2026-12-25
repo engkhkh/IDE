@@ -1015,3 +1015,22 @@ body.theme-hc .tab.active { outline: 1px solid var(--accent); }
 .sev-close { background: none; border: 0; color: inherit; cursor: pointer; }
 .sev-tree { flex: 1; overflow: auto; padding: 2px 0; }
 .sev-empty { padding: 12px; opacity: .7; }
+
+/* Database Explorer: Object Explorer folders, result tabs, messages (Phase 46) */
+.dbx-folder .dbx-name { font-weight: 600; }
+.dbx-dbname { cursor: pointer; }
+.dbx-dbname:hover { background: var(--hover, rgba(128,128,128,.15)); }
+.dbx-current { font-weight: 600; }
+.dbx-qbtns { display: flex; flex-direction: column; gap: 4px; }
+.dbx-rtabs { display: flex; gap: 2px; align-items: center; border-bottom: 1px solid var(--border); padding: 2px 0; }
+.dbx-rtabs button { background: none; border: 1px solid transparent; border-bottom: 0; color: inherit; padding: 2px 10px; cursor: pointer; font-size: 12px; }
+.dbx-rtabs button.active { border-color: var(--border); background: var(--bg); font-weight: 600; }
+.dbx-messages { flex: 1; overflow: auto; margin: 0; padding: 6px 8px; font-family: var(--mono, monospace); font-size: 12px; white-space: pre-wrap; }
+.dbx-fold, .dbx-rout { display: flex; align-items: center; gap: 4px; padding: 2px 4px; cursor: pointer; white-space: nowrap; }
+.dbx-fold:hover, .dbx-rout:hover { background: var(--hover, rgba(128,128,128,.15)); }
+.dbx-fold .dbx-name { font-weight: 600; }
+.dbx-fold .ch-detail, .dbx-rout .ch-detail { opacity: .6; margin-left: auto; font-size: 11px; }
+.dbx-resbar { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); min-height: 22px; }
+.dbx-resbar .dbx-rtabs { flex: 1; border-bottom: 0; padding: 0; }
+.dbx-resbar #dbxResultMsg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
+.dbx-grid-wrap { min-height: 60px; }

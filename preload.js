@@ -129,7 +129,7 @@ contextBridge.exposeInMainWorld('ide', {
   endpoints: invoke('endpoints:scan'),
   ai: { chat: invoke('ai:chat'), turn: invoke('ai:turn'), stop: invoke('ai:stop'), setKey: invoke('ai:setKey'), status: invoke('ai:status') },
   docker: { list: invoke('docker:list'), action: invoke('docker:action'), logs: invoke('docker:logs'), inspect: invoke('docker:inspect'), path: invoke('docker:path') },
-  db: { schema: invoke('db:schema'), query: invoke('db:query'), create: invoke('db:create'), connect: invoke('db:connect'), apply: invoke('db:apply'), forget: invoke('db:forget'), parse: invoke('db:parse') },
+  db: { schema: invoke('db:schema'), query: invoke('db:query'), create: invoke('db:create'), connect: invoke('db:connect'), apply: invoke('db:apply'), forget: invoke('db:forget'), parse: invoke('db:parse'), withDatabase: invoke('db:withDatabase') },
   nodeheap: { env: invoke('nodeheap:env') },
   compose: { find: invoke('compose:find'), config: invoke('compose:config'), up: invoke('compose:up'), exec: invoke('compose:exec'), down: invoke('compose:down'), saveProfile: invoke('compose:saveProfile'), deleteProfile: invoke('compose:deleteProfile') },
   ctdbg: { prepare: invoke('ctdbg:prepare'), stop: invoke('ctdbg:stop'), browserUrl: invoke('ctdbg:browserUrl') },

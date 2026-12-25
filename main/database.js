@@ -112,6 +112,16 @@ module.exports = {
   register({ ipcMain, app }) {
     try { srv.init({ app, safeStorage: require('electron').safeStorage }); } catch { /* unit tests */ }
     ipcMain.handle('db:connect', (_e, c, password, mode) => srv.connect(typeof c === 'string' ? c : srv.makeUrl(c), password, mode).then((r) => ({ ...r, url: typeof c === 'string' ? c : srv.makeUrl(c) })));
+    // the same server, another database: its URL, with the password carried over (saved or for this session)
+    ipcMain.handle('db:withDatabase', async (_e, url, database) => {
+      try {
+        const c = srv.parseUrl(url);
+        const next = srv.makeUrl({ ...c, database });
+        const pw = await srv.getPassword(url);
+        if (pw !== undefined && (await srv.getPassword(next)) === undefined) await srv.copyPassword(url, next);
+        return { url: next };
+      } catch (e) { return { error: e.message }; }
+    });
     ipcMain.handle('db:forget', async (_e, url) => { await srv.setPassword(url, null); return true; });
     ipcMain.handle('db:parse', (_e, s) => { try { return srv.parseConnectionString(s); } catch (e) { return { error: e.message }; } });
     ipcMain.handle('db:schema', async (_e, file) => { try { return await schema(file); } catch (e) { return { error: e.message }; } });

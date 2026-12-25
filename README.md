@@ -344,6 +344,28 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Database Explorer like SQL Server Management Studio: SQL and NoSQL, Oracle (Phase 46)
+
+View ▸ Database Explorer (＋) connects to **SQL Server, PostgreSQL, MySQL / MariaDB, Oracle, SQLite, MongoDB and Redis**
+(passwords encrypted with the OS key store; connection strings from appsettings.json or pasted — ADO.NET, Npgsql,
+ODP.NET, MySQL Connector, `mongodb://`, `redis://` — fill the dialog):
+
+- **Object Explorer**: the server's **Databases** (click one to switch, the password goes along), **Tables** and **Views**
+  (columns, keys, foreign keys, indexes, row counts), **Programmability** — Stored Procedures, Functions, Triggers,
+  and for Oracle Packages and Sequences — with Script as CREATE / ALTER and Execute; MongoDB **Collections** with
+  their fields (sampled) and indexes; Redis **Keys** with type, size and time to live.
+- **Script as** CREATE, SELECT, INSERT, UPDATE, DELETE; Select Top 200 Rows (`TOP`, `LIMIT`, `FETCH FIRST`,
+  `find().limit(200)`, `HGETALL`…) with **editable rows** for every SQL engine and MongoDB (by primary key / `_id`).
+- **Queries**: several statements give **Results 1…n and Messages** tabs (rows affected, timings, Oracle
+  `DBMS_OUTPUT` and compile errors); results **⤓ CSV / JSON** or ⧉ Copy with headers (pastes into Excel).
+  Oracle runs SQL\*Plus-style scripts (`;` ends a statement, `/` a PL/SQL block); MongoDB takes **mongosh syntax**
+  (`db.orders.find({ total: { $gt: 10 } }).sort({ total: -1 })`, `aggregate`, `insertOne`, `updateMany`,
+  `createIndex`, `show collections`, `use db`…); Redis takes **redis-cli commands**, one per line.
+- **📝 New Query**: a query window (`.nova/queries/SQLQuery1.sql`, `.mongodb.js`, `.redis`) tied to its connection —
+  Ctrl+Shift+E runs it (or the selection) there, whichever connection the explorer shows.
+- Drivers: tedious, node-postgres, mysql2, **node-oracledb in Thin mode (no Oracle Client to install)**, the MongoDB
+  driver (also Cosmos DB for MongoDB, DocumentDB, FerretDB), ioredis (also Valkey, Azure Cache for Redis).
+
 ## Debugging in every language; Go, Rust and Ruby projects (Phase 45)
 
 F5 now debugs every language Nova builds — breakpoints (also conditional), call stack, locals, watch / evaluate,

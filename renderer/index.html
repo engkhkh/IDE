@@ -367,10 +367,11 @@
       <div class="dbx-body">
         <div id="dbxTree" class="dbx-tree"></div>
         <div class="dbx-right">
-          <div class="dbx-query"><textarea id="dbxSql" spellcheck="false" placeholder="SQL (Ctrl+Enter runs; Ctrl+Shift+E in a .sql file)"></textarea><button id="dbxExec" class="primary">▶ Execute</button></div>
-          <div id="dbxResultMsg" class="dlg-desc"></div>
+          <div class="dbx-query"><textarea id="dbxSql" spellcheck="false" placeholder="SQL (Ctrl+Enter runs; Ctrl+Shift+E in a .sql file)"></textarea><div class="dbx-qbtns"><button id="dbxExec" class="primary">▶ Execute</button><button id="dbxNewQuery" title="New Query: an editor tab on this connection (Ctrl+Shift+E runs it)">📝 New Query</button></div></div>
+          <div class="dbx-resbar"><div id="dbxResultMsg" class="dlg-desc"></div><div id="dbxResultTabs" class="dbx-rtabs"></div></div>
           <div id="dbxEditBar" class="dbx-editbar hidden"><button id="dbxAddRow" title="Add a row">＋ Row</button><button id="dbxSaveEdits" class="primary">💾 Save</button><button id="dbxDiscard">Discard</button><span id="dbxEditMsg" class="dlg-desc"></span></div>
           <div class="dbx-grid-wrap"><table id="dbxGrid" class="var-table dbx-grid"></table></div>
+          <pre id="dbxMessages" class="dbx-messages hidden"></pre>
         </div>
       </div>
     </div>
@@ -488,16 +489,20 @@
 
   <div id="dbcDlg" class="modal hidden">
     <div class="modal-box rf-dlg dbc-dlg">
-      <div class="settings-head"><b id="dbcTitle">Connect to PostgreSQL</b><span class="tb-spacer"></span><select id="dbcKind"><option value="postgres">PostgreSQL</option><option value="mssql">SQL Server</option></select></div>
-      <div class="rf-row"><input id="dbcConnStr" spellcheck="false" placeholder="Paste a connection string (Host=...;Database=... or Server=...;Initial Catalog=...) — optional"><select id="dbcFromApp" class="hidden"></select></div>
+      <div class="settings-head"><b id="dbcTitle">Connect to PostgreSQL</b><span class="tb-spacer"></span><select id="dbcKind"><option value="mssql">SQL Server</option><option value="postgres">PostgreSQL</option><option value="mysql">MySQL / MariaDB</option><option value="oracle">Oracle</option><option value="mongo">MongoDB</option><option value="redis">Redis</option></select></div>
+      <div class="rf-row"><input id="dbcConnStr" spellcheck="false" placeholder="Paste a connection string or URI (Server=...; Host=...; Data Source=host/SERVICE; mongodb://...; redis://...) — optional"><select id="dbcFromApp" class="hidden"></select></div>
       <label class="rf-row">Server <input id="dbcHost" spellcheck="false"></label>
       <label class="rf-row dbc-ms hidden">Instance <input id="dbcInstance" spellcheck="false" placeholder="(default instance)"></label>
       <label class="rf-row">Port <input id="dbcPort" spellcheck="false" placeholder="5432"></label>
-      <label class="rf-row">Database <input id="dbcDb" spellcheck="false"></label>
+      <label class="rf-row"><span id="dbcDbLabel">Database</span> <input id="dbcDb" spellcheck="false"></label>
+      <label class="rf-row dbc-ora hidden">SID <input id="dbcSid" spellcheck="false" placeholder="(instead of the service name, for old databases)"></label>
+      <label class="rf-row dbc-ora hidden">Schema <input id="dbcSchema" spellcheck="false" placeholder="(the user's own)"></label>
+      <label class="rf-row dbc-ora hidden">Role <select id="dbcRole"><option value="">Default</option><option value="sysdba">SYSDBA</option></select></label>
+      <label class="rf-row dbc-mongo hidden">Auth database <input id="dbcAuthSource" spellcheck="false" placeholder="admin"></label>
       <label class="rf-row">User name <input id="dbcUser" spellcheck="false" autocomplete="off"></label>
       <label class="rf-row">Password <input id="dbcPass" type="password" autocomplete="off"></label>
-      <label class="rf-row dbc-pg">SSL <select id="dbcSsl"><option value="prefer">Prefer</option><option value="require">Require (verify certificate)</option><option value="no-verify">Require (don't verify)</option><option value="disable">Disable</option></select></label>
-      <div class="rf-opts"><label class="dbc-ms hidden"><input type="checkbox" id="dbcEncrypt"> Encrypt</label><label class="dbc-ms hidden"><input type="checkbox" id="dbcTrust"> Trust server certificate</label><label><input type="checkbox" id="dbcSave"> Save password (encrypted with your OS account)</label></div>
+      <label class="rf-row dbc-pg dbc-my">SSL <select id="dbcSsl"><option value="prefer">Prefer</option><option value="require">Require (verify certificate)</option><option value="no-verify">Require (don't verify)</option><option value="disable">Disable</option></select></label>
+      <div class="rf-opts"><label class="dbc-mongo hidden"><input type="checkbox" id="dbcSrv"> DNS seed list (mongodb+srv)</label><label class="dbc-mongo dbc-redis hidden"><input type="checkbox" id="dbcTls"> TLS</label><label class="dbc-ms hidden"><input type="checkbox" id="dbcEncrypt"> Encrypt</label><label class="dbc-ms dbc-mongo dbc-redis hidden"><input type="checkbox" id="dbcTrust"> Trust server certificate</label><label><input type="checkbox" id="dbcSave"> Save password (encrypted with your OS account)</label></div>
       <div id="dbcMsg" class="dlg-desc"></div>
       <div class="modal-actions"><button id="dbcTest">Test Connection</button><span class="tb-spacer"></span><button id="dbcOk" class="primary">Connect</button><button id="dbcCancel">Cancel</button></div>
     </div>

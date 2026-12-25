@@ -7,23 +7,36 @@
 const path = require('path');
 const fsp = require('fs/promises');
 
-const isServer = (t) => /^(postgres|postgresql|mssql):\/\//i.test(String(t || ''));
-const kindOf = (t) => (/^mssql:/i.test(t) ? 'mssql' : 'postgres');
+const isServer = (t) => /^(postgres|postgresql|mssql|mysql|mariadb|oracle|mongodb|mongodb\+srv|redis|rediss):\/\//i.test(String(t || ''));
+// postgres, mssql, mysql (MySQL / MariaDB), oracle, mongo (MongoDB), redis
+function kindOf(t) {
+  const m = /^([\w+]+):/.exec(String(t || '').toLowerCase());
+  const s = m ? m[1] : '';
+  return { mssql: 'mssql', mysql: 'mysql', mariadb: 'mysql', oracle: 'oracle', mongodb: 'mongo', 'mongodb+srv': 'mongo', redis: 'redis', rediss: 'redis' }[s] || 'postgres';
+}
+const DEFAULT_PORT = { postgres: 5432, mssql: 1433, mysql: 3306, oracle: 1521, mongo: 27017, redis: 6379 };
+const SCHEME = { postgres: 'postgres', mssql: 'mssql', mysql: 'mysql', oracle: 'oracle', mongo: 'mongodb', redis: 'redis' };
+const engine = (kind) => ({ mysql: () => require('./db/mysql'), oracle: () => require('./db/oracle'), mongo: () => require('./db/mongo'), redis: () => require('./db/redis') }[kind] || (() => null))();
 
 // ---------------- connection URLs and connection strings ----------------
 function parseUrl(u) {
-  const m = new URL(u);
-  const kind = /^mssql:/i.test(u) ? 'mssql' : 'postgres';
+  const kind = kindOf(u);
+  // URL only knows the authority of "special" schemes: parse the rest as http://
+  const m = new URL(String(u).replace(/^[\w+]+:/, 'http:'));
   const o = Object.fromEntries(m.searchParams);
+  const dflt = { mssql: 'master', postgres: 'postgres', mysql: '', oracle: 'FREEPDB1', mongo: '', redis: '0' }[kind];
   return {
     kind,
-    host: decodeURIComponent(m.hostname) || 'localhost',
+    host: decodeURIComponent(m.hostname).replace(/^\[|\]$/g, '') || 'localhost',
     port: m.port ? +m.port : null,
-    database: decodeURIComponent(m.pathname.replace(/^\//, '')) || (kind === 'mssql' ? 'master' : 'postgres'),
+    database: decodeURIComponent(m.pathname.replace(/^\//, '')) || dflt,
+    srv: /^mongodb\+srv:/i.test(u),
+    tls: /^rediss:/i.test(u) || o.tls === 'true',
+    sid: o.sid || '', schema: o.schema || '', privilege: o.privilege || '', authSource: o.authSource || '', replicaSet: o.replicaSet || '',
     user: decodeURIComponent(m.username || ''),
     ssl: o.ssl || 'prefer',
     encrypt: o.encrypt !== 'false',
-    trust: o.trust === 'true',
+    trust: o.trust === 'true' || o.tlsAllowInvalidCertificates === 'true',
     instance: o.instance || '',
     password: m.password ? decodeURIComponent(m.password) : undefined
   };
@@ -31,14 +44,27 @@ function parseUrl(u) {
 function makeUrl(c) {
   const enc = encodeURIComponent;
   const q = new URLSearchParams();
-  if (c.kind === 'mssql') { if (c.encrypt === false) q.set('encrypt', 'false'); if (c.trust) q.set('trust', 'true'); if (c.instance) q.set('instance', c.instance); }
-  else if (c.ssl && c.ssl !== 'prefer') q.set('ssl', c.ssl);
+  const kind = c.kind || 'postgres';
+  if (kind === 'mssql') { if (c.encrypt === false) q.set('encrypt', 'false'); if (c.trust) q.set('trust', 'true'); if (c.instance) q.set('instance', c.instance); }
+  else if (kind === 'postgres' || kind === 'mysql') { if (c.ssl && c.ssl !== 'prefer') q.set('ssl', c.ssl); }
+  else if (kind === 'oracle') { if (c.sid) q.set('sid', c.sid); if (c.schema) q.set('schema', c.schema); if (c.privilege) q.set('privilege', c.privilege); }
+  else if (kind === 'mongo') { if (c.authSource) q.set('authSource', c.authSource); if (c.tls) q.set('tls', 'true'); if (c.trust) q.set('trust', 'true'); if (c.replicaSet) q.set('replicaSet', c.replicaSet); }
+  else if (kind === 'redis') { if (c.trust) q.set('trust', 'true'); }
   const host = /:/.test(c.host) ? `[${c.host}]` : (c.host || 'localhost');
-  return `${c.kind === 'mssql' ? 'mssql' : 'postgres'}://${c.user ? `${enc(c.user)}@` : ''}${host}${c.port ? `:${c.port}` : ''}/${enc(c.database || '')}${[...q].length ? `?${q}` : ''}`;
+  const scheme = kind === 'mongo' && c.srv ? 'mongodb+srv' : kind === 'redis' && c.tls ? 'rediss' : SCHEME[kind];
+  return `${scheme}://${c.user ? `${enc(c.user)}@` : ''}${host}${c.port && !(kind === 'mongo' && c.srv) ? `:${c.port}` : ''}/${enc(c.database || '')}${[...q].length ? `?${q}` : ''}`;
 }
 // ADO.NET / Npgsql connection strings (appsettings.json ConnectionStrings) and postgres:// URIs
 function parseConnectionString(s) {
   s = String(s || '').trim();
+  // MongoDB / Redis / MySQL / Oracle URIs (a password in them is taken apart)
+  if (/^(mongodb(\+srv)?|redis|rediss|mysql|mariadb|oracle):\/\//i.test(s)) {
+    const c = parseUrl(s);
+    const m = new URL(s.replace(/^[\w+]+:/, 'http:'));
+    if (c.kind === 'mongo') { c.authSource = m.searchParams.get('authSource') || ''; c.tls = m.searchParams.get('tls') === 'true' || m.searchParams.get('ssl') === 'true'; }
+    if (m.password) c.password = decodeURIComponent(m.password);
+    return c;
+  }
   if (/^postgres(ql)?:\/\//i.test(s)) { const c = parseUrl(s); const q = new URL(s).searchParams; if (q.get('sslmode')) c.ssl = q.get('sslmode'); return c; }
   const kv = {};
   for (const part of s.split(';')) {
@@ -50,6 +76,19 @@ function parseConnectionString(s) {
   // Microsoft.Data.Sqlite: "Data Source=app.db"
   const ds = get('data source', 'datasource', 'filename');
   if (ds && /\.(db|sqlite3?|db3)$/i.test(ds) && !get('initial catalog', 'database', 'user id', 'host')) return { kind: 'sqlite', file: ds };
+  // Oracle (ODP.NET): Data Source=host:1521/SERVICE or a (DESCRIPTION=...) descriptor
+  if (ds && (/^[\w.-]+(:\d+)?\/[\w.$#-]+$/.test(ds) || /^\(DESCRIPTION/i.test(ds) || /^\/\/[\w.-]/.test(ds))) {
+    let host = 'localhost', port = 1521, database = '', sid = '';
+    const ez = /^(?:\/\/)?([\w.-]+)(?::(\d+))?\/([\w.$#-]+)$/.exec(ds);
+    if (ez) { host = ez[1]; port = ez[2] ? +ez[2] : 1521; database = ez[3]; }
+    else { host = (/HOST\s*=\s*([^)\s]+)/i.exec(ds) || [])[1] || host; port = +((/PORT\s*=\s*(\d+)/i.exec(ds) || [])[1] || 1521); database = (/SERVICE_NAME\s*=\s*([^)\s]+)/i.exec(ds) || [])[1] || ''; sid = (/\bSID\s*=\s*([^)\s]+)/i.exec(ds) || [])[1] || ''; }
+    return { kind: 'oracle', host, port, database, sid, user: get('user id', 'uid', 'user') || '', password: get('password', 'pwd') };
+  }
+  // MySQL Connector/NET, MySqlConnector: Server=...;Port=3306;Uid / User=...;SslMode=...
+  if ((get('port') === '3306' || get('sslmode') != null || get('allowuservariables') != null || get('allowpublickeyretrieval') != null) && get('initial catalog') == null) {
+    const sm = (get('sslmode', 'ssl mode') || '').toLowerCase();
+    return { kind: 'mysql', host: (get('server', 'host', 'data source') || 'localhost').split(',')[0], port: +(get('port') || 3306), database: get('database') || '', user: get('uid', 'user id', 'user', 'username') || '', password: get('pwd', 'password'), ssl: sm === 'none' || sm === 'disabled' ? 'disable' : /verify/.test(sm) ? 'require' : sm === 'required' ? 'no-verify' : 'prefer' };
+  }
   const npgsql = get('host') != null || get('username') != null || /^\s*(server|host)\s*=.*;\s*port\s*=\s*5432/i.test(s);
   if (npgsql) {
     const ssl = (get('ssl mode', 'sslmode') || 'prefer').toLowerCase();
@@ -93,6 +132,12 @@ async function setPassword(url, pw) {
   await saveSecrets();
 }
 const sessionPasswords = new Map(); // "don't save the password": kept until Nova closes
+// another database of the same server gets the same password, saved the same way
+async function copyPassword(from, to) {
+  if (sessionPasswords.has(from)) { sessionPasswords.set(to, sessionPasswords.get(from)); return; }
+  await loadSecrets();
+  if (secrets.has(from)) { secrets.set(to, secrets.get(from)); await saveSecrets(); }
+}
 async function getPassword(url) {
   if (sessionPasswords.has(url)) return sessionPasswords.get(url);
   await loadSecrets();
@@ -282,6 +327,30 @@ function msShape(objs, cols, fks, idx, ver) {
   return { objects, dialect: 'mssql', server: ver ? `SQL Server ${ver[0]} (${ver[1]})` : 'SQL Server' };
 }
 
+// ---------------- programmability: procedures, functions, triggers (Object Explorer's Programmability folder) ----------------
+async function pgRoutines(c, pw) {
+  const db = await pgClient(c, pw);
+  try {
+    const r = (await db.query(`SELECT n.nspname AS schema, p.proname AS name, CASE p.prokind WHEN 'p' THEN 'procedure' ELSE 'function' END AS type, pg_get_functiondef(p.oid) AS def, pg_get_function_identity_arguments(p.oid) AS args
+      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND p.prokind IN ('f', 'p')
+        AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e') ORDER BY 3, 1, 2`)).rows;
+    const t = (await db.query(`SELECT t.tgname AS name, c.relname AS tbl, pg_get_triggerdef(t.oid, true) AS def FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE NOT t.tgisinternal AND n.nspname NOT IN ('pg_catalog', 'information_schema') ORDER BY 1`)).rows;
+    const full = (x) => `${x.schema === 'public' ? '' : `${pgQuote(x.schema)}.`}${pgQuote(x.name)}`;
+    return [...r.map((x) => ({ name: x.schema === 'public' ? x.name : `${x.schema}.${x.name}`, type: x.type, sql: x.def, exec: x.type === 'procedure' ? `CALL ${full(x)}(${x.args ? '/* ' + x.args + ' */' : ''});` : `SELECT ${full(x)}(${x.args ? '/* ' + x.args + ' */' : ''});` })),
+      ...t.map((x) => ({ name: x.name, type: 'trigger', table: x.tbl, sql: `${x.def};` }))];
+  } finally { db.end().catch(() => {}); }
+}
+async function msRoutines(c, pw) {
+  const r = await msRun(c, pw, `SELECT s.name, o.name, o.type, OBJECT_DEFINITION(o.object_id), OBJECT_NAME(o.parent_object_id) FROM sys.objects o JOIN sys.schemas s ON s.schema_id = o.schema_id
+    WHERE o.type IN ('P', 'FN', 'IF', 'TF', 'TR') AND o.is_ms_shipped = 0 ORDER BY o.type, s.name, o.name`, 100000);
+  return (r.results[0] ? r.results[0].rows : []).map(([schema, name, type, def, parent]) => {
+    const kind = type.trim() === 'P' ? 'procedure' : type.trim() === 'TR' ? 'trigger' : 'function';
+    const full = `${msQuote(schema)}.${msQuote(name)}`;
+    return { name: schema === 'dbo' ? name : `${schema}.${name}`, type: kind, table: parent || undefined, sql: def || '', exec: kind === 'procedure' ? `EXEC ${full};` : kind === 'function' ? (type.trim() === 'FN' ? `SELECT ${full}();` : `SELECT * FROM ${full}();`) : undefined };
+  });
+}
+
 // ---------------- grid edits: UPDATE / INSERT / DELETE by primary key, all or nothing ----------------
 // ops: [{ op: 'update', table: { schema, name }, set: [[col, value]], key: [[col, value]] } | { op: 'insert', values } | { op: 'delete', key }]
 // dialect: sqlite ("x", ?), postgres ("x", $n), mssql ([x], literals: tedious parameters need declared types)
@@ -291,20 +360,21 @@ function msLiteral(v) {
   if (typeof v === 'boolean') return v ? '1' : '0';
   return `N'${String(v).replace(/'/g, "''")}'`;
 }
+const myQuote = (n) => `\`${String(n).replace(/`/g, '``')}\``;
 function buildEdits(dialect, ops) {
-  const q = dialect === 'mssql' ? msQuote : pgQuote;
+  const q = dialect === 'mssql' ? msQuote : dialect === 'mysql' ? myQuote : pgQuote;
   return ops.map((o) => {
     if (!o || !o.table || !o.table.name) throw new Error('bad edit');
     const t = o.table.schema ? `${q(o.table.schema)}.${q(o.table.name)}` : q(o.table.name);
     const params = [];
-    const ph = (v) => { if (dialect === 'mssql') return msLiteral(v); params.push(v === undefined ? null : v); return dialect === 'postgres' ? `$${params.length}` : '?'; };
+    const ph = (v) => { if (dialect === 'mssql') return msLiteral(v); params.push(v === undefined ? null : v); return dialect === 'postgres' ? `$${params.length}` : dialect === 'oracle' ? `:${params.length}` : '?'; };
     const where = () => {
       if (!o.key || !o.key.length) throw new Error(`${o.table.name}: no primary key to find the row`);
       return o.key.map(([c, v]) => (v === null ? `${q(c)} IS NULL` : `${q(c)} = ${ph(v)}`)).join(' AND ');
     };
     let sql;
     if (o.op === 'update') { if (!o.set || !o.set.length) throw new Error('nothing to update'); sql = `UPDATE ${t} SET ${o.set.map(([c, v]) => `${q(c)} = ${ph(v)}`).join(', ')} WHERE ${where()}`; }
-    else if (o.op === 'insert') sql = o.values && o.values.length ? `INSERT INTO ${t} (${o.values.map(([c]) => q(c)).join(', ')}) VALUES (${o.values.map(([, v]) => ph(v)).join(', ')})` : `INSERT INTO ${t} DEFAULT VALUES`;
+    else if (o.op === 'insert') sql = o.values && o.values.length ? `INSERT INTO ${t} (${o.values.map(([c]) => q(c)).join(', ')}) VALUES (${o.values.map(([, v]) => ph(v)).join(', ')})` : dialect === 'mysql' ? `INSERT INTO ${t} () VALUES ()` : `INSERT INTO ${t} DEFAULT VALUES`;
     else if (o.op === 'delete') sql = `DELETE FROM ${t} WHERE ${where()}`;
     else throw new Error(`unknown edit ${o.op}`);
     return { sql, params, expect: o.op === 'insert' ? null : 1, op: o.op };
@@ -340,6 +410,10 @@ async function msApply(c, pw, built) {
 async function apply(url, ops) {
   try {
     const { c, pw } = await conn(url);
+    const eng = engine(c.kind);
+    if (c.kind === 'mongo') return await eng.apply(c, pw, ops, editError);
+    if (c.kind === 'redis') return { error: 'Redis replies are read-only here: change keys with commands (SET, HSET...)' };
+    if (eng) return await eng.apply(c, pw, buildEdits(c.kind, ops), editError);
     const built = buildEdits(c.kind === 'mssql' ? 'mssql' : 'postgres', ops);
     return c.kind === 'mssql' ? await msApply(c, pw, built) : await pgApply(c, pw, built);
   } catch (e) { return { error: e.message }; }
@@ -353,11 +427,17 @@ async function conn(url, password) {
 }
 async function schema(url) {
   const { c, pw } = await conn(url);
-  return c.kind === 'mssql' ? msSchema(c, pw) : pgSchema(c, pw);
+  const eng = engine(c.kind);
+  if (eng) return eng.schema(c, pw, cellValue);
+  const s = c.kind === 'mssql' ? await msSchema(c, pw) : await pgSchema(c, pw);
+  s.routines = await (c.kind === 'mssql' ? msRoutines(c, pw) : pgRoutines(c, pw)).catch(() => []);
+  return s;
 }
 async function query(url, sql, limit = 1000) {
   try {
     const { c, pw } = await conn(url);
+    const eng = engine(c.kind);
+    if (eng) return await eng.query(c, pw, sql, limit, cellValue);
     if (c.kind !== 'mssql') return await pgQuery(c, pw, sql, limit);
     const started = Date.now();
     const r = await msRun(c, pw, sql, limit);
@@ -369,7 +449,9 @@ async function connect(url, password, mode) {
   try {
     const { c, pw } = await conn(url, password);
     let server;
-    if (c.kind === 'mssql') { const r = await msRun(c, pw, "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(64))", 1); server = `SQL Server ${r.results[0].rows[0][0]}`; }
+    const eng = engine(c.kind);
+    if (eng) server = await eng.version(c, pw);
+    else if (c.kind === 'mssql') { const r = await msRun(c, pw, "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(64))", 1); server = `SQL Server ${r.results[0].rows[0][0]}`; }
     else { const db = await pgClient(c, pw); try { server = `PostgreSQL ${(await db.query('SHOW server_version')).rows[0].server_version}`; } finally { db.end().catch(() => {}); } }
     if (mode === 'save') { sessionPasswords.delete(url); await setPassword(url, password); }
     else if (mode === 'session') { await setPassword(url, null); sessionPasswords.set(url, password); } // (setPassword(null) also clears the session copy: forget the saved one first)
@@ -378,6 +460,6 @@ async function connect(url, password, mode) {
 }
 
 module.exports = {
-  isServer, kindOf, parseUrl, makeUrl, buildEdits, msLiteral, editError, apply, parseConnectionString, splitGo, msShape, cellValue, schema, query, connect, setPassword, getPassword,
+  DEFAULT_PORT, isServer, kindOf, parseUrl, makeUrl, buildEdits, msLiteral, editError, apply, parseConnectionString, splitGo, msShape, cellValue, schema, query, connect, setPassword, getPassword, copyPassword,
   init({ app, safeStorage }) { safe = safeStorage || null; secretsFile = path.join(app.getPath('userData'), 'db-secrets.json'); }
 };

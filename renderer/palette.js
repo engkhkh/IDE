@@ -160,6 +160,7 @@ const COMMAND_LIST = [
   ['addSharedProject', 'File: Add New Shared Project...', ''],
   ['newLanguageProject', 'File: New Project in Another Language (C, C++, Java, PHP, Python, Assembly)...', ''],
   ['checkLanguageTools', 'Tools: Check Language Tools', ''],
+  ['newDbQuery', 'Database: New Query (on the Database Explorer connection)', ''],
   ['newSolutionExplorerView', 'View: New Solution Explorer View', ''],
   ['launchProfilesEditor', 'Debug: Launch Profiles (Debug Properties)...', ''],
   ['solutionExplorerBack', 'Solution Explorer: Back (Scope)', ''],
