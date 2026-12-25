@@ -275,6 +275,13 @@ async function initSession(s, request, config) {
     supportsRunInTerminalRequest: false, supportsStartDebuggingRequest: true, supportsInvalidatedEvent: true,
     supportsProgressReporting: false, supportsMemoryReferences: false, supportsArgsCanBeInterpretedByShell: false
   })) || {};
+  // GDB (gdb -i dap) runs the program as soon as it gets launch: breakpoints and configurationDone go first
+  if (s.type === 'gdb') {
+    await s.initializedP;
+    await configureSession(s);
+    await s.request(request, config, 0);
+    return;
+  }
   // launch/attach answers only after configurationDone for most adapters, so don't await it yet
   const launched = s.request(request, config, 0);
   launched.catch(() => {});

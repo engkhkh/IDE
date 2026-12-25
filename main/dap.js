@@ -54,6 +54,22 @@ const ADAPTERS = {
     download: { url: `https://github.com/microsoft/vscode-js-debug/releases/download/v${JS_DEBUG_VERSION}/js-debug-dap-v${JS_DEBUG_VERSION}.tar.gz`, file: 'js-debug.tar.gz', dir: '' },
     missing: 'The Node.js debugger (js-debug, ~3 MB) is not installed yet.'
   },
+  // C, C++ and assembly: GDB 14+ speaks the Debug Adapter Protocol itself (gdb -i dap; needs GDB built with Python)
+  gdb: {
+    name: 'C/C++ (GDB)',
+    find: async (s) => {
+      const custom = s.debuggers && s.debuggers.gdb;
+      const exe = custom && fs.existsSync(custom) ? custom : findExecutable('gdb');
+      if (!exe) return null;
+      const v = await run(`${quoteCmd(exe)} --version`);
+      const m = /GNU gdb[^\n]*?(\d+)\.\d+/.exec(v.stdout || '');
+      return m && +m[1] >= 14 ? exe : null;
+    },
+    spec: (exe) => ({ kind: 'stdio', command: exe, args: ['-q', '-i', 'dap'] }),
+    missing: isWin
+      ? 'GDB 14 or newer was not found. Install it with MSYS2 (pacman -S mingw-w64-ucrt-x86_64-gdb) or WinLibs and put its bin folder on PATH, or set "debuggers": { "gdb": "C:\\...\\gdb.exe" } in settings.'
+      : 'GDB 14 or newer was not found. Install it (sudo apt install gdb), or set "debuggers": { "gdb": "/path/to/gdb" } in settings.'
+  },
   python: {
     name: 'Python (debugpy)',
     find: async (s) => {

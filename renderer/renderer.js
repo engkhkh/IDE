@@ -25,7 +25,8 @@ const LANGS = { js:'javascript', mjs:'javascript', cjs:'javascript', jsx:'javasc
   csproj:'xml', fsproj:'xml', vbproj:'xml', props:'xml', targets:'xml', xml:'xml', xaml:'xml', config:'xml', resx:'xml', xlf:'xml', xliff:'xml', pubxml:'xml', publishsettings:'xml',
   py:'python', java:'java', kt:'kotlin', dart:'dart', c:'c', h:'cpp', cpp:'cpp', hpp:'cpp', go:'go', rs:'rust',
   php:'php', rb:'ruby', sql:'sql', sh:'shell', ps1:'powershell', bat:'bat', cmd:'bat', yml:'yaml', yaml:'yaml',
-  swift:'swift', vb:'vb', fs:'fsharp', razor:'razor', cshtml:'razor', ini:'ini' };
+  swift:'swift', vb:'vb', fs:'fsharp', razor:'razor', cshtml:'razor', ini:'ini',
+  cc:'cpp', cxx:'cpp', hxx:'cpp', hh:'cpp', asm:'asm', s:'asm', nasm:'asm', inc:'asm', cmake:'cmake' };
 const ICONS = { cs:'🟪', csproj:'🧩', sln:'🧱', js:'🟨', ts:'🟦', json:'🔧', html:'🌐', css:'🎨', md:'📝', py:'🐍',
   dart:'🎯', xml:'📄', xaml:'🪟', png:'🖼️', jpg:'🖼️', svg:'🖼️' };
 
@@ -33,7 +34,7 @@ const sep = () => (state.root && state.root.includes('\\') ? '\\' : '/');
 const baseName = (p) => p.split(/[\\/]/).pop();
 const dirName = (p) => p.replace(/[\\/][^\\/]*$/, '');
 const ext = (p) => (baseName(p).includes('.') ? baseName(p).split('.').pop().toLowerCase() : '');
-const langFor = (p) => LANGS[ext(p)] || 'plaintext';
+const langFor = (p) => (/^(CMakeLists\.txt)$/i.test(baseName(p)) ? 'cmake' : /^(GNU)?makefile$/i.test(baseName(p)) ? 'shell' : LANGS[ext(p)] || 'plaintext');
 const quote = (p) => `"${p}"`;
 
 // Monaco cancels in-flight popups (hover, parameter hints) when you jump to another file; that is expected, not an error

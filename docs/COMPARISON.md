@@ -112,6 +112,9 @@ Chat, Containers window, Database Explorer (SQLite) and Settings Sync.
 | Launch profiles of commandName Executable | ✅ **0.41** (F5 / Ctrl+F5 start the program with the profile's arguments, folder, environment) |
 | Code Analysis page, Run Code Analysis (Alt+F11) | ✅ **0.42** (analysis mode / level, run on build, code style; .editorconfig severities) |
 | Code Cleanup (profiles, Ctrl+K Ctrl+E, project / solution) | ✅ **0.43** (dotnet format + Nova's Sort usings) |
+| C / C++ (gcc, CMake, Make), Java (javac, Maven, Gradle), PHP, Python, assembly (NASM, GAS) projects: build, run, Error List | ✅ **0.44** (Visual Studio: C++ only, MSVC) |
+| Debugging C / C++ / assembly | ✅ **0.44** (GDB 14+ through its Debug Adapter Protocol) |
+| Debugging Java / PHP | ❌ (they run without debugging) |
 | WSL launch profiles | ❌ |
 | Shared projects (.shproj) | ✅ **0.43** (New Shared Project, .projitems items, Shared Project Reference; not built itself) |
 | Connected Services, Class View, Property Manager (C++) | ❌ |

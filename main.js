@@ -104,7 +104,7 @@ const procs = new Map(); // id -> { child, owner }
 let nextProcId = 1;
 
 const SKIP_DIRS = new Set(['node_modules', '.git', 'bin', 'obj', 'build', 'dist', '.dart_tool', '.vs', '.idea', '__pycache__']);
-const TEXT_EXT = /\.(http|rest|editorconfig|cs|csproj|sln|xaml|razor|cshtml|js|mjs|cjs|jsx|ts|tsx|json|html?|css|scss|less|md|txt|xml|config|py|java|kt|dart|c|h|cpp|hpp|go|rs|php|rb|sql|sh|ps1|bat|ya?ml|swift|vb|fs|gradle|props|targets|ini|env|xlf|xliff|resx)$/i;
+const TEXT_EXT = /\.(http|rest|editorconfig|cs|csproj|sln|xaml|razor|cshtml|js|mjs|cjs|jsx|ts|tsx|json|html?|css|scss|less|md|txt|xml|config|py|java|kt|dart|c|h|cpp|hpp|go|rs|php|rb|sql|sh|ps1|bat|ya?ml|swift|vb|fs|gradle|props|targets|ini|env|xlf|xliff|resx|cc|cxx|hxx|hh|asm|s|nasm|inc|mk|cmake)$/i;
 
 // to the window whose request is running; with no request (startup, timers of main) to every window
 function send(channel, payload) {
@@ -121,6 +121,7 @@ const MENU = [
   ['&File', [
     { label: 'New', submenu: [
       { label: 'Project...', key: 'Ctrl+Shift+N', cmd: 'newProject' },
+      { label: 'Project in Another Language (C, C++, Java, PHP, Python, Assembly)...', cmd: 'newLanguageProject' },
       { label: 'File...', key: 'Ctrl+N', cmd: 'newFile' }
     ] },
     { label: 'Open Project/Solution...', cmd: 'openSolution' },
@@ -331,6 +332,7 @@ const MENU = [
     { label: 'Create Git Repository', cmd: 'gitInit' }
   ]],
   ['&Tools', [
+    { label: 'Check Language Tools (compilers, JDK, PHP, Python, NASM, GDB)', cmd: 'checkLanguageTools' },
     { label: 'New Terminal', key: 'Ctrl+Shift+`', cmd: 'newTerminal' },
     { label: 'Split Terminal', key: 'Ctrl+Shift+5', cmd: 'splitTerminal' },
     '-',
@@ -538,6 +540,36 @@ async function findFiles(root, re, depth = 3, out = []) {
   return out;
 }
 async function exists(p) { try { await fs.access(p); return true; } catch { return false; } }
+// the language projects Nova builds and runs without .NET: { type, label, ... }
+async function detectNative(root) {
+  const read = (f) => fs.readFile(path.join(root, f), 'utf8').catch(() => '');
+  if (await exists(path.join(root, 'CMakeLists.txt'))) {
+    const t = await read('CMakeLists.txt');
+    const targets = [...t.matchAll(/add_executable\s*\(\s*(\$\{PROJECT_NAME\}|[\w.+-]+)/gi)].map((m) => m[1]);
+    const proj = (/project\s*\(\s*([\w.+-]+)/i.exec(t) || [])[1] || path.basename(root);
+    return { type: 'cmake', label: 'C/C++ (CMake)', targets: targets.map((x) => x.replace(/\$\{PROJECT_NAME\}/, proj)), lang: /\bCXX\b|\.(cpp|cc|cxx)\b/i.test(t) ? 'cpp' : 'c' };
+  }
+  for (const mk of ['Makefile', 'makefile', 'GNUmakefile']) if (await exists(path.join(root, mk))) {
+    const t = await read(mk);
+    return { type: 'make', label: 'C/C++ (Make)', makefile: mk, hasRun: /^run\s*:/m.test(t), hasClean: /^clean\s*:/m.test(t) };
+  }
+  if (await exists(path.join(root, 'pom.xml'))) return { type: 'maven', label: 'Java (Maven)' };
+  for (const g of ['build.gradle', 'build.gradle.kts']) if (await exists(path.join(root, g))) { const t = await read(g); return { type: 'gradle', label: 'Java (Gradle)', application: /\bapplication\b/.test(t), wrapper: await exists(path.join(root, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew')) }; }
+  if (await exists(path.join(root, 'composer.json')) || (await findFiles(root, /\.php$/i, 2)).length) {
+    const web = (await exists(path.join(root, 'public', 'index.php'))) ? 'public' : (await exists(path.join(root, 'index.php'))) ? '.' : null;
+    return { type: 'php', label: 'PHP', web };
+  }
+  if ((await findFiles(root, /\.py$/i, 1)).length) return { type: 'python', label: 'Python' };
+  const cpp = await findFiles(root, /\.(cpp|cc|cxx|c\+\+)$/i, 3);
+  const c = await findFiles(root, /\.c$/, 3);
+  if (cpp.length) return { type: 'cpp', label: 'C++', sources: [...cpp, ...c] };
+  if (c.length) return { type: 'c', label: 'C', sources: c };
+  const java = await findFiles(root, /\.java$/i, 6);
+  if (java.length) return { type: 'java', label: 'Java', sources: java };
+  const asm = await findFiles(root, /\.(asm|s|S|nasm)$/, 2);
+  if (asm.length) return { type: 'asm', label: 'Assembly', sources: asm };
+  return null;
+}
 
 ipc.handle('project:detect', async (_e, root) => {
   if (remote.isRemote(root)) return remote.detect(root).catch((e) => ({ type: 'folder', label: 'Folder', remote: true, error: e.message }));
@@ -556,7 +588,9 @@ ipc.handle('project:detect', async (_e, root) => {
     try { scripts = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8')).scripts || {}; } catch {}
     return { type: 'node', label: 'Node.js', scripts };
   }
-  if ((await findFiles(root, /\.py$/i, 1)).length) return { type: 'python', label: 'Python' };
+  // C / C++ / Java / PHP / Python / assembly: build systems first, then loose source files (renderer/native.js builds and runs them)
+  const native = await detectNative(root);
+  if (native) return native;
   return { type: 'folder', label: 'Folder' };
 });
 

@@ -158,6 +158,8 @@ const COMMAND_LIST = [
   ['codeCleanupSolution', 'Build: Run Code Cleanup on Solution', ''],
   ['configureCodeCleanup', 'Build: Configure Code Cleanup...', ''],
   ['addSharedProject', 'File: Add New Shared Project...', ''],
+  ['newLanguageProject', 'File: New Project in Another Language (C, C++, Java, PHP, Python, Assembly)...', ''],
+  ['checkLanguageTools', 'Tools: Check Language Tools', ''],
   ['newSolutionExplorerView', 'View: New Solution Explorer View', ''],
   ['launchProfilesEditor', 'Debug: Launch Profiles (Debug Properties)...', ''],
   ['solutionExplorerBack', 'Solution Explorer: Back (Scope)', ''],

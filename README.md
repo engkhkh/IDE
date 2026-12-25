@@ -344,6 +344,27 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## C, C++, Java, PHP, Python and assembly projects (Phase 44)
+
+Open a folder (or make one with **File ▸ New ▸ Project in Another Language...**) and Build (Ctrl+Shift+B),
+Rebuild, Clean, Run (Ctrl+F5) and Debug (F5) work with the language's own tools:
+
+| Project | Detected by | Build | Run (Ctrl+F5) | Debug (F5) |
+| --- | --- | --- | --- | --- |
+| C / C++ (no build system) | `.c` / `.cpp` files | `gcc` / `g++ -std=c++20`, all sources → `build/<Debug\|Release>/<name>` | builds, then runs it | GDB 14+ (`gdb -i dap`) |
+| C / C++ (CMake) | `CMakeLists.txt` | `cmake -S . -B build/<cfg>` + `cmake --build` (Ninja on Windows when installed) | the `add_executable` target | GDB |
+| C / C++ (Make) | `Makefile` | `make` (`make clean`) | `make run` | `.nova/launch.json` |
+| Java | `.java` files | `javac -d build/classes @sources` | `java -cp build/classes <main class>` | runs without debugging |
+| Java (Maven / Gradle) | `pom.xml`, `build.gradle` | `mvn compile`, `gradle classes` | `java -cp target/classes …` / `exec:java` / `gradle run` | runs without debugging |
+| PHP | `.php`, `composer.json` | `php -l` on every file | `php file.php`; a site (`index.php`, `public/`) runs in `php -S localhost:8000` and opens the browser | runs without debugging |
+| Python | `.py` | `python -m compileall` | `python main.py` / the open file | debugpy |
+| Assembly | `.asm` / `.nasm` (NASM), `.s` (GAS), MASM (`ml64`) | `nasm -f elf64`/`win64` + `gcc` (with `main`) or `ld` (with `_start`) | builds, then runs it | GDB (registers: `$rsp`, …) |
+
+Errors from GCC, javac, NASM, PHP and Python go to the Error List. **Tools ▸ Check Language Tools** lists the
+compilers found and how to install the missing ones (for example `winget install BrechtSanders.WinLibs.POSIX.UCRT`
+for GCC + GDB on Windows). Settings: `cCompiler`, `cppCompiler`, `cppStandard`, `cFlags`, `cppFlags`,
+`cmakeGenerator`, `phpPort`, `pythonPath`, `debuggers.gdb`. Assembly and CMake files get syntax colouring.
+
 ## Shared projects, Code Cleanup (Phase 43)
 
 - **Shared projects** (`.shproj` + `.projitems`, Visual Studio's "Shared Project"): Solution ▸ *Add New Shared
