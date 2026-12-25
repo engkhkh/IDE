@@ -9,11 +9,26 @@ const path = require('path');
 
 let app = null;
 const running = new Map(); // id -> AbortController
+// cloud providers need a key; local ones (on this computer or your network) don't. Every provider but Anthropic speaks
+// the OpenAI chat-completions protocol (Gemini through Google's OpenAI-compatible endpoint).
 const DEFAULTS = {
-  anthropic: { baseUrl: 'https://api.anthropic.com', model: 'claude-sonnet-5-5' },
-  openai: { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4.1' },
-  ollama: { baseUrl: 'http://localhost:11434/v1', model: 'qwen2.5-coder' }
+  anthropic: { label: 'Claude (Anthropic API)', short: 'Claude (Anthropic)', name: 'Anthropic', baseUrl: 'https://api.anthropic.com', model: 'claude-sonnet-5-5', env: ['ANTHROPIC_API_KEY'] },
+  openai: { label: 'OpenAI (or another OpenAI-compatible API)', short: 'OpenAI-compatible', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4.1', env: ['OPENAI_API_KEY'] },
+  gemini: { label: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash', env: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'] },
+  openrouter: { label: 'OpenRouter (many models)', baseUrl: 'https://openrouter.ai/api/v1', model: 'openrouter/auto', env: ['OPENROUTER_API_KEY'] },
+  mistral: { label: 'Mistral (Codestral)', baseUrl: 'https://api.mistral.ai/v1', model: 'codestral-latest', env: ['MISTRAL_API_KEY'] },
+  deepseek: { label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat', env: ['DEEPSEEK_API_KEY'] },
+  groq: { label: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile', env: ['GROQ_API_KEY'] },
+  xai: { label: 'xAI (Grok)', baseUrl: 'https://api.x.ai/v1', model: 'grok-code-fast-1', env: ['XAI_API_KEY'] },
+  ollama: { label: 'Ollama', local: true, baseUrl: 'http://localhost:11434/v1', model: 'qwen2.5-coder' },
+  lmstudio: { label: 'LM Studio', local: true, baseUrl: 'http://localhost:1234/v1', model: '' },
+  llamacpp: { label: 'llama.cpp server', local: true, baseUrl: 'http://localhost:8080/v1', model: '' },
+  jan: { label: 'Jan', local: true, baseUrl: 'http://localhost:1337/v1', model: '' },
+  vllm: { label: 'vLLM', local: true, baseUrl: 'http://localhost:8000/v1', model: '' },
+  localai: { label: 'Other local server (OpenAI-compatible)', local: true, baseUrl: 'http://localhost:8080/v1', model: '' }
 };
+const isLocal = (p) => !!(DEFAULTS[p] && DEFAULTS[p].local);
+const ollamaRoot = (u) => String(u).replace(/\/+$/, '').replace(/\/v1$/, '');
 
 const keyFile = () => path.join(app.getPath('userData'), 'ai-keys.json');
 function safe() { try { const { safeStorage } = require('electron'); return safeStorage && safeStorage.isEncryptionAvailable() ? safeStorage : null; } catch { return null; } }
@@ -34,8 +49,7 @@ async function getKey(provider) {
       if (a.enc === 'b64') return Buffer.from(a.data, 'base64').toString();
     } catch {}
   }
-  if (provider === 'anthropic') return process.env.ANTHROPIC_API_KEY || null;
-  if (provider === 'openai') return process.env.OPENAI_API_KEY || null;
+  for (const v of (DEFAULTS[provider] && DEFAULTS[provider].env) || []) if (process.env[v]) return process.env[v];
   return null;
 }
 
@@ -74,11 +88,78 @@ function parseEvent(provider, data) {
   return {};
 }
 
+// a cloud provider without a key: what to do (null when fine)
+function keyProblem(cfg, key) {
+  if (key || isLocal(cfg.provider)) return null;
+  if (cfg.provider === 'openai' && !/api\.openai\.com/.test(cfg.baseUrl)) return null; // a self-hosted OpenAI-compatible server
+  const d = DEFAULTS[cfg.provider];
+  return `No ${d.name || d.label.replace(/ \(.*$/, '')} API key: AI Chat > ⚙ > enter your key${d.env ? ` (or set ${d.env.join(' or ')})` : ''}`;
+}
+// a local server with no model chosen: its first model
+async function withModel(cfg, key) {
+  if (cfg.model) return cfg;
+  const m = await listModels(cfg.provider, cfg.baseUrl, key).catch(() => ({}));
+  return m.models && m.models.length ? { ...cfg, model: m.models[0].id } : cfg;
+}
+// the models a server offers: Ollama's /api/tags (with sizes), else the OpenAI-style /models (Anthropic: /v1/models)
+async function listModels(provider, baseUrl, key) {
+  const base = String(baseUrl || DEFAULTS[provider].baseUrl).replace(/\/+$/, '');
+  const sig = AbortSignal.timeout(provider && isLocal(provider) ? 4000 : 15000);
+  if (provider === 'ollama') {
+    const r = await fetch(`${ollamaRoot(base)}/api/tags`, { signal: sig });
+    if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+    const j = await r.json();
+    return { models: (j.models || []).map((m) => ({ id: m.name, size: m.size, family: m.details && m.details.family, params: m.details && m.details.parameter_size })) };
+  }
+  const headers = provider === 'anthropic' ? { 'x-api-key': key || '', 'anthropic-version': '2023-06-01' } : key ? { authorization: `Bearer ${key}` } : {};
+  const r = await fetch(provider === 'anthropic' ? `${base}/v1/models` : `${base}/models`, { headers, signal: sig });
+  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+  const j = await r.json();
+  return { models: (j.data || j.models || []).map((m) => ({ id: String(m.id || m.name || '').replace(/^models\//, '') })).filter((m) => m.id) };
+}
+// local AI servers answering on their usual ports
+async function detectLocal() {
+  const seen = new Set();
+  const out = [];
+  await Promise.all(Object.entries(DEFAULTS).filter(([, d]) => d.local).map(async ([provider, d]) => {
+    if (seen.has(d.baseUrl) && provider === 'localai') return;
+    try {
+      const m = await listModels(provider, d.baseUrl, null);
+      out.push({ provider, label: d.label, baseUrl: d.baseUrl, models: m.models });
+    } catch { /* not running */ }
+  }));
+  // one server on 8080 is llama.cpp or "other": list it once
+  const filtered = out.filter((x) => !(x.provider === 'localai' && out.some((y) => y.provider === 'llamacpp')));
+  return filtered.sort((a, b) => Object.keys(DEFAULTS).indexOf(a.provider) - Object.keys(DEFAULTS).indexOf(b.provider));
+}
+// ollama pull <model>, with progress
+async function ollamaPull(baseUrl, model, onProgress, signal) {
+  const r = await fetch(`${ollamaRoot(baseUrl || DEFAULTS.ollama.baseUrl)}/api/pull`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, stream: true }), signal });
+  if (!r.ok) return { error: `${r.status} ${r.statusText}: ${(await r.text()).slice(0, 200)}` };
+  const dec = new TextDecoder();
+  let buf = '';
+  let last = {};
+  for await (const chunk of r.body) {
+    buf += dec.decode(chunk, { stream: true });
+    let nl;
+    while ((nl = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line) continue;
+      try { last = JSON.parse(line); } catch { continue; }
+      if (last.error) return { error: last.error };
+      onProgress(last);
+    }
+  }
+  return last.status === 'success' ? { ok: true } : { error: last.status || 'pull did not finish' };
+}
+
 async function chat(id, req, settings, onText) {
-  const cfg = config(settings);
-  const key = cfg.provider === 'ollama' ? await getKey('ollama') : await getKey(cfg.provider);
-  if (!key && cfg.provider === 'anthropic') return { error: 'No Anthropic API key: AI Chat > ⚙ > enter your key (or set ANTHROPIC_API_KEY)' };
-  if (!key && cfg.provider === 'openai' && /api\.openai\.com/.test(cfg.baseUrl)) return { error: 'No OpenAI API key: AI Chat > ⚙ > enter your key (or set OPENAI_API_KEY)' };
+  let cfg = config(settings);
+  const key = await getKey(cfg.provider);
+  const kp = keyProblem(cfg, key);
+  if (kp) return { error: kp };
+  cfg = await withModel(cfg, key);
   const r = buildRequest(cfg, key, req.system, req.messages);
   const ctl = new AbortController();
   running.set(id, ctl);
@@ -88,7 +169,7 @@ async function chat(id, req, settings, onText) {
   } catch (e) {
     running.delete(id);
     if (e.name === 'AbortError') return { stopped: true };
-    return { error: cfg.provider === 'ollama' ? `Could not reach Ollama at ${cfg.baseUrl} (is it running?)` : `Could not reach ${cfg.baseUrl}: ${e.cause ? e.cause.message || e.cause.code : e.message}` };
+    return { error: isLocal(cfg.provider) ? `Could not reach ${DEFAULTS[cfg.provider].label} at ${cfg.baseUrl} (is it running? AI Chat ▸ ⚙ ▸ Detect finds local servers)` : `Could not reach ${cfg.baseUrl}: ${e.cause ? e.cause.message || e.cause.code : e.message}` };
   }
   if (!res.ok) {
     running.delete(id);
@@ -164,9 +245,11 @@ function fromProvider(provider, j) {
   };
 }
 async function turn(id, req, settings) {
-  const cfg = { ...config(settings), ...(req.model ? { model: req.model } : {}) };
+  let cfg = { ...config(settings), ...(req.model ? { model: req.model } : {}) };
   const key = await getKey(cfg.provider);
-  if (!key && cfg.provider === 'anthropic') return { error: 'No Anthropic API key: AI Chat > ⚙ > enter your key (or set ANTHROPIC_API_KEY)' };
+  const kp = keyProblem(cfg, key);
+  if (kp) return { error: kp };
+  cfg = await withModel(cfg, key);
   const r = turnRequest(cfg, key, req.system, req.messages, req.tools, req.maxTokens);
   const ctl = new AbortController();
   if (id != null) running.set(id, ctl);
@@ -182,7 +265,7 @@ async function turn(id, req, settings) {
 }
 
 module.exports = {
-  buildRequest, parseEvent, config, DEFAULTS, toProvider, turnRequest, fromProvider,
+  buildRequest, parseEvent, config, DEFAULTS, listModels, detectLocal, keyProblem, toProvider, turnRequest, fromProvider,
   register({ ipcMain, send, app: a }) {
     app = a;
     const settings = () => require('./settings').read();
@@ -196,7 +279,14 @@ module.exports = {
     ipcMain.handle('ai:setKey', (_e, provider, key) => setKey(provider, key));
     ipcMain.handle('ai:status', async () => {
       const cfg = config(await settings());
-      return { ...cfg, hasKey: !!(await getKey(cfg.provider)), defaults: DEFAULTS };
+      return { ...cfg, local: isLocal(cfg.provider), hasKey: !!(await getKey(cfg.provider)), defaults: DEFAULTS };
+    });
+    ipcMain.handle('ai:models', async (_e, provider, baseUrl) => { try { return await listModels(provider, baseUrl, await getKey(provider)); } catch (e) { return { error: e.cause ? e.cause.code || e.cause.message : e.message }; } });
+    ipcMain.handle('ai:detectLocal', () => detectLocal());
+    ipcMain.handle('ai:pull', async (_e, baseUrl, model) => {
+      const ctl = new AbortController();
+      running.set(`pull:${model}`, ctl);
+      try { return await ollamaPull(baseUrl, model, (p) => send('ai:pullProgress', { model, ...p }), ctl.signal); } catch (e) { return { error: e.cause ? e.cause.code || e.cause.message : e.message }; } finally { running.delete(`pull:${model}`); }
     });
   },
   dispose() { for (const c of running.values()) c.abort(); running.clear(); }

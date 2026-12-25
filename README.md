@@ -344,6 +344,47 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Local AI, coding agents (Claude Code, Codex, Gemini CLI, Antigravity...) and PostgreSQL tools (Phase 48)
+
+**AI Chat with local or cloud models** (AI Chat ▸ ⚙): **Ollama, LM Studio, llama.cpp, Jan, vLLM** or any
+OpenAI-compatible server on your computer or network — no key, the code never leaves the machine — and **Anthropic,
+OpenAI, Google Gemini, OpenRouter, Mistral (Codestral), DeepSeek, Groq, xAI** with your key (kept encrypted by the OS).
+🔍 **Detect local AI** finds the servers that are running; the Model box lists the server's models (with sizes);
+**⤓ ollama pull** downloads a model with progress. Chat, the agent, Explain / Fix / Tests and inline completions all use it.
+
+**AI Coding Agents** (Tools ▸ AI ▸ Coding Agents):
+
+| Agent | | Local model | Connect to Nova (MCP) writes |
+| --- | --- | --- | --- |
+| **Claude Code** | Anthropic | | `.mcp.json` |
+| **Codex CLI** | OpenAI | `codex --oss` (Ollama) | `~/.codex/config.toml` |
+| **Gemini CLI** | Google | | `.gemini/settings.json` |
+| Qwen Code | Alibaba | any OpenAI-compatible local server | `.qwen/settings.json` |
+| GitHub Copilot CLI | GitHub | | `~/.copilot/mcp-config.json` |
+| OpenCode | SST | | `opencode.json` |
+| Aider | | an Ollama model | |
+| Cursor CLI, Amp, Goose | | | `.cursor/mcp.json` (Cursor) |
+
+- **▶ Start** runs the agent in a terminal tab in the project folder (commands installed by npm, pip or bun are found
+  even when the desktop's PATH misses them); **⤓ Install** runs the install command when it is missing.
+- **🔌 Connect to Nova** turns on Nova's MCP server and adds it to the agent's configuration: the agent can then build,
+  run tests, read the Error List and unsaved editors, set breakpoints and debug through the IDE.
+- **Send File / Selection to AI Agent** types `@src/app.js (lines 10-20)` into the agent's terminal.
+- **Open this folder in** **Google Antigravity**, Cursor, VS Code, Windsurf, Kiro or Zed.
+
+**PostgreSQL** (Database Explorer, on a PostgreSQL connection):
+
+- **📊 Explain** (Ctrl+L) and **⏱ Analyze** (Ctrl+M, `EXPLAIN ANALYZE` inside a transaction that is rolled back, so an
+  UPDATE / DELETE changes nothing): the plan as a tree with cost, planned → actual rows, time and each step's share,
+  the costliest step and big sequential scans marked, hints (missing index, stale statistics) and the text plan.
+- **🐘 ▸ Activity Monitor**: sessions (user, application, state, waits, duration, who blocks whom), lock waits;
+  **Cancel** the query or **Kill** the session.
+- **🐘 ▸ Dashboard**: server, size, connections, cache hit ratio; databases (open, New Database), schemas, tables by size
+  (live / dead rows, scans, last analyze) with **VACUUM / ANALYZE**, extensions (**Install / Remove**), roles,
+  sequences, key settings; ANALYZE / VACUUM / REINDEX the database.
+- **🐘 ▸ Back Up / Restore** with `pg_dump` / `pg_restore` / `psql` (custom, plain SQL, tar or directory; schema or data
+  only; selected tables; no owner; restore into a new database). The password goes through the environment.
+
 ## Android, like Android Studio (Phase 47)
 
 Nova opens **Gradle Android projects** (Kotlin, Java, Jetpack Compose) — `settings.gradle(.kts)` with a module that applies

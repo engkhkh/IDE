@@ -127,9 +127,9 @@ contextBridge.exposeInMainWorld('ide', {
   processEnv: invoke('http:processEnv'),
   spell: { check: invoke('spell:check'), suggest: invoke('spell:suggest'), add: invoke('spell:add'), userWords: invoke('spell:userWords') },
   endpoints: invoke('endpoints:scan'),
-  ai: { chat: invoke('ai:chat'), turn: invoke('ai:turn'), stop: invoke('ai:stop'), setKey: invoke('ai:setKey'), status: invoke('ai:status') },
+  ai: { chat: invoke('ai:chat'), turn: invoke('ai:turn'), stop: invoke('ai:stop'), setKey: invoke('ai:setKey'), status: invoke('ai:status'), models: invoke('ai:models'), detectLocal: invoke('ai:detectLocal'), pull: invoke('ai:pull') },
   docker: { list: invoke('docker:list'), action: invoke('docker:action'), logs: invoke('docker:logs'), inspect: invoke('docker:inspect'), path: invoke('docker:path') },
-  db: { schema: invoke('db:schema'), query: invoke('db:query'), create: invoke('db:create'), connect: invoke('db:connect'), apply: invoke('db:apply'), forget: invoke('db:forget'), parse: invoke('db:parse'), withDatabase: invoke('db:withDatabase') },
+  db: { schema: invoke('db:schema'), query: invoke('db:query'), create: invoke('db:create'), connect: invoke('db:connect'), apply: invoke('db:apply'), forget: invoke('db:forget'), parse: invoke('db:parse'), withDatabase: invoke('db:withDatabase'), pg: invoke('db:pg') },
   nodeheap: { env: invoke('nodeheap:env') },
   compose: { find: invoke('compose:find'), config: invoke('compose:config'), up: invoke('compose:up'), exec: invoke('compose:exec'), down: invoke('compose:down'), saveProfile: invoke('compose:saveProfile'), deleteProfile: invoke('compose:deleteProfile') },
   ctdbg: { prepare: invoke('ctdbg:prepare'), stop: invoke('ctdbg:stop'), browserUrl: invoke('ctdbg:browserUrl') },
@@ -141,6 +141,7 @@ contextBridge.exposeInMainWorld('ide', {
   history: { record: invoke('history:record'), list: invoke('history:list'), read: invoke('history:read') },
   trust: { get: invoke('trust:get'), set: invoke('trust:set'), list: invoke('trust:list') },
   mcp: { start: invoke('mcp:start'), stop: invoke('mcp:stop'), status: invoke('mcp:status'), folder: invoke('mcp:folder'), result: invoke('mcp:result') },
+  aiclis: { detect: invoke('aiclis:detect'), launch: invoke('aiclis:launch'), connect: invoke('aiclis:connect'), openIn: invoke('aiclis:openIn') },
   android: { sdk: invoke('android:sdk'), project: invoke('android:project'), devices: invoke('android:devices'), avds: invoke('android:avds'), startAvd: invoke('android:startAvd'), createAvd: invoke('android:createAvd'), apks: invoke('android:apks'), analyze: invoke('android:analyze'), createKeystore: invoke('android:createKeystore'), wrapper: invoke('android:wrapper'), adb: invoke('android:adb'), logcat: invoke('android:logcat') },
   msbuild: invoke('msbuild:evaluate'),
   themes: { search: invoke('themes:search'), install: invoke('themes:install'), list: invoke('themes:list'), remove: invoke('themes:remove') },
@@ -254,7 +255,7 @@ contextBridge.exposeInMainWorld('ide', {
   },
 
   on: (channel, fn) => {
-    const allowed = ['menu', 'proc:data', 'proc:exit', 'app:beforeClose', 'term:data', 'term:exit', 'fs:changed', 'settings:changed', 'lsp:state', 'lsp:notification', 'lsp:serverRequest', 'lsp:log', 'dap:message', 'dap:closed', 'dap:log', 'dap:installProgress', 'app:openPath', 'update:status', 'tests:output', 'tests:done', 'tests:debugReady', 'diag:sample', 'ai:chunk', 'ai:done', 'mcp:call', 'azure:progress', 'ctdbg:log', 'cpub:log', 'remote:closed', 'remote:log', 'android:logcat'];
+    const allowed = ['menu', 'proc:data', 'proc:exit', 'app:beforeClose', 'term:data', 'term:exit', 'fs:changed', 'settings:changed', 'lsp:state', 'lsp:notification', 'lsp:serverRequest', 'lsp:log', 'dap:message', 'dap:closed', 'dap:log', 'dap:installProgress', 'app:openPath', 'update:status', 'tests:output', 'tests:done', 'tests:debugReady', 'diag:sample', 'ai:chunk', 'ai:done', 'mcp:call', 'azure:progress', 'ctdbg:log', 'cpub:log', 'remote:closed', 'remote:log', 'android:logcat', 'ai:pullProgress', 'db:pgLog'];
     if (allowed.includes(channel)) ipcRenderer.on(channel, (_e, payload) => fn(payload));
   }
 });

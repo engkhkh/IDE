@@ -17,7 +17,7 @@ function defaultShell(configured) {
   return process.env.SHELL || '/bin/bash';
 }
 
-function create({ cwd, cols = 80, rows = 24 }, send, owner = 0) {
+function create({ cwd, cols = 80, rows = 24, env: extraEnv, agentPath }, send, owner = 0) {
   // a remote folder: a login shell on that machine, in a pty over SSH
   const remote = require('./remote');
   if (remote.isRemote(cwd)) {
@@ -30,7 +30,10 @@ function create({ cwd, cols = 80, rows = 24 }, send, owner = 0) {
     const id = nextId++;
     const shell = defaultShell(s.terminalShell);
     const dir = cwd || os.homedir();
-    const env = { ...process.env, TERM_PROGRAM: 'NovaIDE' };
+    // extraEnv: variables for a program started in this terminal (an AI agent with a local model...);
+    // agentPath: PATH also searches where npm / pip / bun put command-line agents
+    const env = { ...process.env, TERM_PROGRAM: 'NovaIDE', ...(extraEnv || {}) };
+    if (agentPath) { const k = Object.keys(env).find((x) => x.toUpperCase() === 'PATH') || 'PATH'; env[k] = require('./aiclis').searchPath(); }
 
     if (pty) {
       const p = pty.spawn(shell, [], { name: 'xterm-256color', cols, rows, cwd: dir, env, useConpty: true });

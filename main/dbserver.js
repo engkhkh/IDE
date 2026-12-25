@@ -459,7 +459,30 @@ async function connect(url, password, mode) {
   } catch (e) { return { error: e.message || String(e) }; }
 }
 
+// PostgreSQL tools (main/db/pgtools.js): plans, activity, dashboard, maintenance, backup / restore
+async function pgTools(url, action, args = {}, settings = {}, onLine = () => {}) {
+  try {
+    const { c, pw } = await conn(url);
+    if (c.kind !== 'postgres') return { error: 'This is for PostgreSQL connections' };
+    const T = require('./db/pgtools');
+    if (action === 'backup') return await T.backup(c, pw, args, settings, onLine);
+    if (action === 'restore') return await T.restore(c, pw, args, settings, onLine);
+    const db = await pgClient(c, pw);
+    try {
+      if (action === 'explain') return await T.explain(db, args.sql, args.analyze);
+      if (action === 'activity') return await T.activity(db);
+      if (action === 'cancel') return await T.cancel(db, args.pid, args.terminate);
+      if (action === 'dashboard') return await T.dashboard(db);
+      if (action === 'maintenance') return await T.maintenance(db, args.action, args.table);
+      if (action === 'createDatabase') return await T.createDatabase(db, args);
+      if (action === 'extension') return await T.installExtension(db, args.name, args.drop);
+      return { error: `Unknown PostgreSQL action ${action}` };
+    } finally { db.end().catch(() => {}); }
+  } catch (e) { return { error: e.message || String(e) }; }
+}
+
 module.exports = {
+  pgTools,
   DEFAULT_PORT, isServer, kindOf, parseUrl, makeUrl, buildEdits, msLiteral, editError, apply, parseConnectionString, splitGo, msShape, cellValue, schema, query, connect, setPassword, getPassword, copyPassword,
   init({ app, safeStorage }) { safe = safeStorage || null; secretsFile = path.join(app.getPath('userData'), 'db-secrets.json'); }
 };

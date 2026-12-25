@@ -344,7 +344,12 @@ const MENU = [
     '-',
     { label: 'Send HTTP Request (.http file)', key: 'Ctrl+Alt+S', cmd: 'httpSendRequest', editor: true },
     { label: 'Execute SQL (.sql file)', key: 'Ctrl+Shift+E', cmd: 'executeSql', editor: true },
+    { label: 'PostgreSQL', submenu: [
+      { label: 'Display Estimated Execution Plan (.sql file)', cmd: 'pgExplain' }, { label: 'Actual Execution Plan (EXPLAIN ANALYZE, rolled back)', cmd: 'pgExplainAnalyze' }, '-',
+      { label: 'Dashboard', cmd: 'pgDashboard' }, { label: 'Activity Monitor', cmd: 'pgActivityMonitor' }, { label: 'Back Up...', cmd: 'pgBackup' }, { label: 'Restore...', cmd: 'pgRestore' }
+    ] },
     { label: 'AI', submenu: [
+      { label: 'Coding Agents (Claude Code, Codex, Gemini CLI, Antigravity...)...', cmd: 'aiCodingAgents' }, { label: 'Send File / Selection to AI Agent', cmd: 'aiSendToAgent' }, '-',
       { label: 'Agent (do a task in the code)', cmd: 'aiAgent' }, { label: 'Inline Completions On / Off', cmd: 'toggleAiCompletions' }, { label: 'Next-Edit Suggestions On / Off', cmd: 'toggleAiNextEdit' }, { label: 'MCP Servers...', cmd: 'aiMcpServers' }, '-',
       { label: 'Explain', cmd: 'aiExplain' }, { label: 'Fix', cmd: 'aiFix' }, { label: 'Write Tests', cmd: 'aiTests' }, { label: 'Document', cmd: 'aiDocument' },
       '-', { label: 'New Chat', cmd: 'aiNewChat' }, { label: 'Provider and API Key...', cmd: 'aiSettings' }
@@ -716,7 +721,7 @@ const services = [
   require('./main/httpclient'), require('./main/spellcheck'), require('./main/endpoints'),
   require('./main/ai'), require('./main/containers'), require('./main/database'), require('./main/settingssync'),
   require('./main/localhistory'), require('./main/trust'), require('./main/mcp'), require('./main/projectfiles'),
-  require('./main/themes'), require('./main/dotnettools'), require('./main/nodeheap'), require('./main/mcpclient'), require('./main/azuredeploy'), require('./main/containerdebug'), require('./main/compose'), require('./main/containerpublish'), require('./main/android')
+  require('./main/themes'), require('./main/dotnettools'), require('./main/nodeheap'), require('./main/mcpclient'), require('./main/azuredeploy'), require('./main/containerdebug'), require('./main/compose'), require('./main/containerpublish'), require('./main/android'), require('./main/aiclis')
 ];
 for (const s of services) s.register({ ipcMain: ipc, send, broadcast, ownerId, app, SKIP_DIRS, procPid: (id) => { const p = procs.get(id); return p ? p.child.pid : null; } });
 

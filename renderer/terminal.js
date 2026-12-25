@@ -40,11 +40,11 @@ async function newTerminal(cwd, opts = {}) {
   term.open(el);
   try { fit.fit(); } catch {}
 
-  const info = await api.term.create({ cwd: cwd || state.root || undefined, cols: term.cols, rows: term.rows });
+  const info = await api.term.create({ cwd: cwd || state.root || undefined, cols: term.cols, rows: term.rows, ...(opts.env ? { env: opts.env } : {}), ...(opts.agentPath ? { agentPath: true } : {}) });
   if (!info || info.error) { term.dispose(); el.remove(); log(`Terminal: ${(info && info.error) || 'could not start'}\n`, 'stderr'); status('The terminal could not start'); return null; }
   // split: the new terminal shares the active one's group and they show side by side
   const group = opts.split && activeTerm ? activeTerm.group : ++termGroupSeq;
-  const t = { id: info.id, term, fit, el, group, title: `${baseName(info.shell).replace(/\.exe$/i, '')} ${terminals.length + 1}`, exited: false };
+  const t = { id: info.id, term, fit, el, group, title: opts.title || `${baseName(info.shell).replace(/\.exe$/i, '')} ${terminals.length + 1}`, exited: false };
   el.addEventListener('focusin', () => { if (activeTerm !== t) { activeTerm = t; termLayout(); renderTermSelect(); } });
   terminals.push(t);
   if (info.mode === 'pipe') term.writeln('\x1b[33m(basic mode: native terminal module not loaded, run "npm install" to enable full terminal)\x1b[0m');

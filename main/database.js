@@ -109,7 +109,7 @@ async function create(file) {
 
 module.exports = {
   schema, query, create, apply,
-  register({ ipcMain, app }) {
+  register({ ipcMain, app, send }) {
     try { srv.init({ app, safeStorage: require('electron').safeStorage }); } catch { /* unit tests */ }
     ipcMain.handle('db:connect', (_e, c, password, mode) => srv.connect(typeof c === 'string' ? c : srv.makeUrl(c), password, mode).then((r) => ({ ...r, url: typeof c === 'string' ? c : srv.makeUrl(c) })));
     // the same server, another database: its URL, with the password carried over (saved or for this session)
@@ -122,6 +122,7 @@ module.exports = {
         return { url: next };
       } catch (e) { return { error: e.message }; }
     });
+    ipcMain.handle('db:pg', async (_e, url, action, args) => srv.pgTools(url, action, args, await require('./settings').read().catch(() => ({})), (line) => send('db:pgLog', { action, line })));
     ipcMain.handle('db:forget', async (_e, url) => { await srv.setPassword(url, null); return true; });
     ipcMain.handle('db:parse', (_e, s) => { try { return srv.parseConnectionString(s); } catch (e) { return { error: e.message }; } });
     ipcMain.handle('db:schema', async (_e, file) => { try { return await schema(file); } catch (e) { return { error: e.message }; } });

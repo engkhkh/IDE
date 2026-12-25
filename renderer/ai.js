@@ -97,7 +97,7 @@ async function aiWelcome() {
   const s = AI.status = await api.ai.status();
   const el = document.createElement('div');
   el.className = 'ai-welcome';
-  el.textContent = `${{ anthropic: 'Claude (Anthropic)', openai: 'OpenAI-compatible', ollama: 'Ollama' }[s.provider]} · ${s.model}${s.hasKey || s.provider === 'ollama' ? '' : ' · no API key yet: click ⚙'}`;
+  el.textContent = `${(s.defaults[s.provider] || {}).short || (s.defaults[s.provider] || {}).label || s.provider}${s.local ? ' (local)' : ''} · ${s.model || 'first model of the server'}${s.hasKey || s.local ? '' : ' · no API key yet: click ⚙'}`;
   $('#aiMessages').appendChild(el);
   $('#aiModel').textContent = s.model;
 }
@@ -106,7 +106,17 @@ async function aiWelcome() {
 async function aiSettings() {
   const s = await api.ai.status();
   AI.dlgDefaults = s.defaults;
+  const sel = $('#aiProvider');
+  sel.innerHTML = '';
+  for (const [grp, local] of [['Cloud (API key)', false], ['Local (on this computer or your network)', true]]) {
+    const g = h('optgroup', { label: grp });
+    for (const [id, d] of Object.entries(s.defaults)) if (!!d.local === local) g.appendChild(h('option', { value: id }, d.label));
+    sel.appendChild(g);
+  }
   $('#aiProvider').value = s.provider;
+  $('#aiModelList').innerHTML = '';
+  $('#aiModelsMsg').textContent = '';
+  $('#aiDetectMsg').textContent = '';
   $('#aiModelIn').value = s.model;
   $('#aiUrl').value = s.baseUrl;
   $('#aiKey').value = '';
@@ -119,13 +129,57 @@ function aiDlgProvider(reset = true) {
   const p = $('#aiProvider').value;
   const d = AI.dlgDefaults[p];
   if (reset) { $('#aiModelIn').value = d.model; $('#aiUrl').value = d.baseUrl; }
-  $('#aiKeyRow').classList.toggle('hidden', p === 'ollama');
+  const local = !!d.local;
+  $('#aiKeyRow').classList.toggle('hidden', local);
+  $('#aiPullRow').classList.toggle('hidden', p !== 'ollama');
+  if (reset || local) aiDlgModels();
 }
+// the models of the chosen server, as suggestions for the Model box
+async function aiDlgModels() {
+  const p = $('#aiProvider').value;
+  const url = $('#aiUrl').value.trim();
+  $('#aiModelsMsg').textContent = 'Reading the models...';
+  const r = await api.ai.models(p, url);
+  if (p !== $('#aiProvider').value) return r;
+  $('#aiModelList').innerHTML = '';
+  if (r.error) { $('#aiModelsMsg').textContent = AI.dlgDefaults[p].local ? `${AI.dlgDefaults[p].label} is not answering at ${url} (${r.error}): start it, or 🔍 Detect` : `Models: ${r.error}${AI.dlgDefaults[p].local ? '' : ' (enter the API key and Save first)'}`; return r; }
+  for (const m of r.models) $('#aiModelList').appendChild(h('option', { value: m.id }, [m.params, m.size ? `${(m.size / 1e9).toFixed(1)} GB` : ''].filter(Boolean).join(' · ')));
+  $('#aiModelsMsg').textContent = r.models.length ? `${r.models.length} model(s): ${r.models.slice(0, 6).map((m) => m.id).join(', ')}${r.models.length > 6 ? '…' : ''}` : (p === 'ollama' ? 'No model yet: download one below (e.g. qwen2.5-coder:7b)' : 'The server lists no model');
+  if (!$('#aiModelIn').value && r.models.length) $('#aiModelIn').value = r.models[0].id;
+  return r;
+}
+async function aiDlgDetect() {
+  $('#aiDetectMsg').textContent = 'Looking...';
+  const found = await api.ai.detectLocal();
+  AI.detected = found;
+  if (!found.length) { $('#aiDetectMsg').textContent = 'No local AI server is running (Ollama: ollama.com, LM Studio: lmstudio.ai — start its server, then Detect again)'; return found; }
+  $('#aiDetectMsg').textContent = `Found: ${found.map((f) => `${f.label} (${f.models.length} model${f.models.length === 1 ? '' : 's'})`).join(', ')}`;
+  const f = found[0];
+  $('#aiProvider').value = f.provider;
+  $('#aiUrl').value = f.baseUrl;
+  $('#aiModelIn').value = (f.models[0] && f.models[0].id) || '';
+  aiDlgProvider(false);
+  return found;
+}
+async function aiDlgPull() {
+  const model = $('#aiPullName').value.trim();
+  if (!model) return null;
+  $('#aiModelsMsg').textContent = `Downloading ${model}...`;
+  const r = await api.ai.pull($('#aiUrl').value.trim(), model);
+  $('#aiModelsMsg').textContent = r.error ? `ollama pull ${model}: ${r.error}` : `Downloaded ${model}`;
+  if (!r.error) { await aiDlgModels(); $('#aiModelIn').value = model; $('#aiModelsMsg').textContent = `Downloaded ${model} — selected`; }
+  return r;
+}
+api.on('ai:pullProgress', (p) => {
+  if (!$('#aiModelsMsg')) return;
+  const pct = p.total ? ` ${Math.floor((p.completed || 0) / p.total * 100)}%` : '';
+  $('#aiModelsMsg').textContent = `${p.model}: ${p.status}${pct}`;
+});
 async function aiDlgSave() {
   const p = $('#aiProvider').value;
   const d = AI.dlgDefaults[p];
   const url = $('#aiUrl').value.trim();
-  await updateSetting({ aiProvider: p, aiModel: $('#aiModelIn').value.trim() || d.model, aiBaseUrl: !url || url === d.baseUrl ? '' : url });
+  await updateSetting({ aiProvider: p, aiModel: $('#aiModelIn').value.trim() || (d.local ? '' : d.model), aiBaseUrl: !url || url === d.baseUrl ? '' : url });
   if ($('#aiKey').value.trim()) await api.ai.setKey(p, $('#aiKey').value.trim());
   $('#aiDlg').classList.add('hidden');
   aiNewChat();
@@ -149,6 +203,9 @@ bus.on('ready', () => {
   $('#aiNew').onclick = () => aiNewChat();
   $('#aiGear').onclick = () => aiSettings();
   $('#aiProvider').onchange = () => aiDlgProvider();
+  $('#aiDetect').onclick = () => aiDlgDetect();
+  $('#aiModelsBtn').onclick = (e) => { e.preventDefault(); aiDlgModels(); };
+  $('#aiPull').onclick = () => aiDlgPull();
   $('#aiDlgSave').onclick = () => aiDlgSave();
   $('#aiDlgCancel').onclick = () => $('#aiDlg').classList.add('hidden');
   $('#aiInput').addEventListener('keydown', (e) => {
