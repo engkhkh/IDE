@@ -123,6 +123,9 @@ Chat, Containers window, Database Explorer (SQLite) and Settings Sync.
 | AI with local models (Ollama, LM Studio, llama.cpp, Jan, vLLM) and Gemini, OpenRouter, Mistral, DeepSeek, Groq, xAI | ✅ **0.48** (Visual Studio: Copilot with its own model list; local models through Copilot's BYOK) |
 | Command-line coding agents in the IDE: Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode, Aider | ✅ **0.48** (terminal, local models, MCP configuration written for each, Send to AI Agent; Open in Antigravity / Cursor / Windsurf) |
 | PostgreSQL execution plans, activity monitor, dashboard, backup / restore | ✅ **0.48** (EXPLAIN [ANALYZE] tree with hints; cancel / kill sessions; VACUUM, extensions; pg_dump / pg_restore) |
+| IntelliSense for PHP, shell, YAML, Dockerfile, Ruby, Java, Kotlin, Lua | ✅ **0.49** (language servers; npm / gem ones installed from the status bar) |
+| SQL IntelliSense from the connected database (tables, alias columns, hovers, unknown tables) | ✅ **0.49** (SSMS / Azure Data Studio have it) |
+| AI commit message and AI review of the changes | ✅ **0.49** (Visual Studio: Copilot commit messages and Copilot review; here with any provider, local too) |
 | WSL launch profiles | ❌ |
 | Shared projects (.shproj) | ✅ **0.43** (New Shared Project, .projitems items, Shared Project Reference; not built itself) |
 | Connected Services, Class View, Property Manager (C++) | ❌ |

@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('ide', {
   // git
   git: {
     status: invoke('git:status'),
+    diffText: invoke('git:diffText'),
     show: invoke('git:show'),
     setIndex: invoke('git:setIndex'),
     signature: invoke('git:signature'),

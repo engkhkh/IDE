@@ -128,6 +128,22 @@ module.exports = {
     });
     ipcMain.handle('git:fetch', (_e, root) => git(root, ['fetch', '--all', '--prune']));
     ipcMain.handle('git:init', (_e, cwd) => git(cwd, ['init']));
+    // the changes as text for the AI (commit message, review): staged only, or everything since HEAD + new files
+    ipcMain.handle('git:diffText', async (_e, root, staged, max = 60000) => {
+      const diff = await git(root, staged ? ['diff', '--cached', '-U3', '--no-color'] : ['diff', 'HEAD', '-U3', '--no-color']);
+      let text = diff.stdout || '';
+      if (!staged) {
+        const un = (await git(root, ['ls-files', '--others', '--exclude-standard'])).stdout.split('\n').filter(Boolean).slice(0, 30);
+        for (const f of un) {
+          let body = '';
+          try { const full = require('path').join(root, f); const st = require('fs').statSync(full); body = st.size < 8000 ? require('fs').readFileSync(full, 'utf8') : `(${st.size} bytes)`; } catch { /* gone */ }
+          if (/\u0000/.test(body)) body = '(binary)';
+          text += `\ndiff --git a/${f} b/${f}\nnew file\n--- /dev/null\n+++ b/${f}\n${body.split('\n').map((l) => `+${l}`).join('\n')}\n`;
+        }
+      }
+      const subjects = (await git(root, ['log', '-n15', '--pretty=format:%s'])).stdout.split('\n').filter(Boolean);
+      return { diff: text.length > max ? `${text.slice(0, max)}\n… (diff cut at ${max} characters)` : text, truncated: text.length > max, subjects };
+    });
     ipcMain.handle('git:log', async (_e, root, n = 50) => {
       const r = await git(root, ['log', `-n${n}`, '--date=relative', '--pretty=format:%h\x1f%an\x1f%ad\x1f%s']);
       return r.stdout.split('\n').filter(Boolean).map((l) => { const [hash, author, date, subject] = l.split('\x1f'); return { hash, author, date, subject }; });

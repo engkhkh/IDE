@@ -44,6 +44,17 @@ function external(file, args) {
   return { command: file, args };
 }
 
+// npm / gem / pip install command-line servers in folders a desktop-started app may not have on PATH
+const toolDirs = () => { try { return require('../aiclis').searchPath().split(path.delimiter); } catch { return []; } };
+const toolPath = () => { try { return require('../aiclis').searchPath(); } catch { return env('PATH'); } };
+// a server installed with npm (its shim needs Node, found through the same PATH)
+function npmServer(bin, args) {
+  const f = findExecutable(bin, toolDirs());
+  const spec = external(f, args);
+  return spec ? { ...spec, env: { PATH: toolPath() } } : null;
+}
+const npmInstall = (pkg) => ({ label: `Install ${pkg}`, command: `npm install -g ${pkg}`, check: 'npm --version', checkHint: 'Install Node.js first (it includes npm): https://nodejs.org' });
+
 const SERVERS = [
   {
     id: 'typescript',
@@ -117,6 +128,75 @@ const SERVERS = [
     languages: ['rust'],
     resolve: () => external(findExecutable('rust-analyzer', [path.join(home, '.cargo', 'bin')]), []),
     missing: 'Rust IntelliSense needs rust-analyzer: rustup component add rust-analyzer'
+  },
+  {
+    id: 'php',
+    name: 'PHP (Intelephense)',
+    languages: ['php'],
+    resolve: () => npmServer('intelephense', ['--stdio']),
+    missing: 'PHP IntelliSense needs Intelephense.',
+    install: npmInstall('intelephense'),
+    initializationOptions: () => ({ storagePath: path.join(os.tmpdir(), 'nova-intelephense'), clearCache: false }),
+    settings: { intelephense: { files: { maxSize: 5000000 }, diagnostics: { enable: true } } }
+  },
+  {
+    id: 'java',
+    name: 'Java (Eclipse JDT LS)',
+    languages: ['java'],
+    resolve: () => {
+      const f = findExecutable('jdtls', [...toolDirs(), path.join(home, 'jdtls', 'bin'), path.join(home, '.local', 'share', 'jdtls', 'bin'), path.join(home, 'scoop', 'shims'), 'C:\\tools\\jdtls\\bin', '/opt/homebrew/bin']);
+      // its workspace (index) per user, outside the project
+      return f ? external(f, ['-data', path.join(os.tmpdir(), `nova-jdtls-${os.userInfo().username}`)]) : null;
+    },
+    missing: 'Java IntelliSense needs Eclipse JDT LS (jdtls) and a JDK 21+: winget / scoop install jdtls, brew install jdtls, or unzip it from download.eclipse.org/jdtls/milestones and add its bin folder to PATH.'
+  },
+  {
+    id: 'kotlin',
+    name: 'Kotlin',
+    languages: ['kotlin'],
+    resolve: () => external(findExecutable('kotlin-language-server', [...toolDirs(), path.join(home, 'kotlin-language-server', 'bin'), path.join(home, 'scoop', 'shims')]), []),
+    missing: 'Kotlin IntelliSense needs kotlin-language-server (brew install kotlin-language-server, or unzip it from github.com/fwcd/kotlin-language-server/releases and add its bin folder to PATH).'
+  },
+  {
+    id: 'ruby',
+    name: 'Ruby (ruby-lsp)',
+    languages: ['ruby'],
+    resolve: () => { const f = findExecutable('ruby-lsp', [...toolDirs(), path.join(home, '.gem', 'bin'), path.join(home, '.local', 'share', 'gem', 'ruby', '3.2.0', 'bin')]); const spec = external(f, []); return spec ? { ...spec, env: { PATH: toolPath() } } : null; },
+    missing: 'Ruby IntelliSense needs ruby-lsp.',
+    install: { label: 'Install ruby-lsp', command: 'gem install ruby-lsp', check: 'gem --version', checkHint: 'Install Ruby first: https://www.ruby-lang.org' }
+  },
+  {
+    id: 'bash',
+    name: 'Bash',
+    languages: ['shell'],
+    resolve: () => npmServer('bash-language-server', ['start']),
+    missing: 'Shell script IntelliSense needs bash-language-server.',
+    install: npmInstall('bash-language-server')
+  },
+  {
+    id: 'yaml',
+    name: 'YAML',
+    languages: ['yaml'],
+    resolve: () => npmServer('yaml-language-server', ['--stdio']),
+    missing: 'YAML IntelliSense (schemas for GitHub Actions, Docker Compose, Kubernetes...) needs yaml-language-server.',
+    install: npmInstall('yaml-language-server'),
+    // schemas from schemastore.org by file name (docker-compose.yml, .github/workflows/*.yml, ...)
+    settings: { yaml: { validate: true, hover: true, completion: true, format: { enable: true }, schemaStore: { enable: true, url: 'https://www.schemastore.org/api/json/catalog.json' }, keyOrdering: false } }
+  },
+  {
+    id: 'dockerfile',
+    name: 'Dockerfile',
+    languages: ['dockerfile'],
+    resolve: () => npmServer('docker-langserver', ['--stdio']),
+    missing: 'Dockerfile IntelliSense needs the Dockerfile language server.',
+    install: npmInstall('dockerfile-language-server-nodejs')
+  },
+  {
+    id: 'lua',
+    name: 'Lua',
+    languages: ['lua'],
+    resolve: () => external(findExecutable('lua-language-server', [...toolDirs(), path.join(home, 'lua-language-server', 'bin')]), []),
+    missing: 'Lua IntelliSense needs lua-language-server (winget / scoop / brew install lua-language-server).'
   }
 ];
 

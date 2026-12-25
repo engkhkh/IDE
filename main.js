@@ -308,6 +308,7 @@ const MENU = [
     { label: 'Commit or Stash...', cmd: 'showGit' },
     { label: 'Pull', cmd: 'gitPull' },
     { label: 'Push', cmd: 'gitPush' },
+    { label: '✨ Generate Commit Message (AI)', cmd: 'aiCommitMessage' }, { label: 'AI Review of My Changes', cmd: 'aiReviewChanges' },
     { label: 'Switch Branch...', cmd: 'gitBranch' },
     '-',
     { label: 'Git Repository', chord: 'Ctrl+0, Ctrl+R', cmd: 'gitRepository' },
@@ -349,6 +350,7 @@ const MENU = [
       { label: 'Dashboard', cmd: 'pgDashboard' }, { label: 'Activity Monitor', cmd: 'pgActivityMonitor' }, { label: 'Back Up...', cmd: 'pgBackup' }, { label: 'Restore...', cmd: 'pgRestore' }
     ] },
     { label: 'AI', submenu: [
+      { label: 'Generate Commit Message', cmd: 'aiCommitMessage' }, { label: 'Review My Changes', cmd: 'aiReviewChanges' },
       { label: 'Coding Agents (Claude Code, Codex, Gemini CLI, Antigravity...)...', cmd: 'aiCodingAgents' }, { label: 'Send File / Selection to AI Agent', cmd: 'aiSendToAgent' }, '-',
       { label: 'Agent (do a task in the code)', cmd: 'aiAgent' }, { label: 'Inline Completions On / Off', cmd: 'toggleAiCompletions' }, { label: 'Next-Edit Suggestions On / Off', cmd: 'toggleAiNextEdit' }, { label: 'MCP Servers...', cmd: 'aiMcpServers' }, '-',
       { label: 'Explain', cmd: 'aiExplain' }, { label: 'Fix', cmd: 'aiFix' }, { label: 'Write Tests', cmd: 'aiTests' }, { label: 'Document', cmd: 'aiDocument' },

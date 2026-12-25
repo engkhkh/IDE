@@ -344,6 +344,34 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## More IntelliSense, SQL IntelliSense, AI for Git (Phase 49)
+
+**IntelliSense for more languages** — completion, hovers, Go to Definition, references, rename and diagnostics through
+their language servers, found on PATH and in npm / gem folders. When one is missing, the status bar says so; click it
+to install (npm / gem) or to see how:
+
+| Language | Server | Install |
+| --- | --- | --- |
+| PHP | Intelephense | `npm install -g intelephense` (one click) |
+| Shell scripts (.sh, .bash, .zsh) | bash-language-server | `npm install -g bash-language-server` (one click) |
+| YAML | yaml-language-server (schemas from schemastore.org: Compose, GitHub Actions, Kubernetes…) | `npm install -g yaml-language-server` (one click) |
+| Dockerfile | dockerfile-language-server | `npm install -g dockerfile-language-server-nodejs` (one click) |
+| Ruby | ruby-lsp | `gem install ruby-lsp` (one click) |
+| Java | Eclipse JDT LS (`jdtls`) | winget / scoop / brew, or the zip from download.eclipse.org/jdtls |
+| Kotlin | kotlin-language-server | brew, or the zip from its GitHub releases |
+| Lua | lua-language-server | winget / scoop / brew |
+
+(C#, TypeScript / JavaScript, Python, C / C++, Go, Rust and Dart were already supported.)
+
+**SQL IntelliSense** in .sql files and 📝 New Query windows, from the connected database: tables and views after
+`FROM` / `JOIN` / `INTO` / `UPDATE`, the columns of a table after `alias.` (aliases resolved), the columns of the
+statement's tables first, the dialect's functions and keywords; hover a table for its columns (types, 🔑 primary key,
+foreign keys) or a column for its type; a table the database doesn't have is underlined (CTE names are fine).
+
+**AI for Git** (with any AI provider, local models included): **✨** next to Commit writes the commit message from the
+staged changes (else all changes) in the style of the repository's recent subjects; **🔍 Review** asks the AI to review
+the changes — its findings go to the Error List (code "AI review") with file and line.
+
 ## Local AI, coding agents (Claude Code, Codex, Gemini CLI, Antigravity...) and PostgreSQL tools (Phase 48)
 
 **AI Chat with local or cloud models** (AI Chat ▸ ⚙): **Ollama, LM Studio, llama.cpp, Jan, vLLM** or any

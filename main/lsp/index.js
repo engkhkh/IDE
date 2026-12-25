@@ -234,7 +234,7 @@ function runInstall(serverId, root) {
       return { ok: r.ok || /already installed/i.test(output), output: r.code === 127 ? `${def.install.checkHint || 'The tool needed to install it is missing there'}\n${output}` : output };
     })();
   }
-  const run = (cmd) => new Promise((resolve) => exec(cmd, { windowsHide: true, timeout: 300000 }, (err, stdout, stderr) => resolve({ ok: !err, output: `${stdout || ''}${stderr || ''}${err && !stderr ? err.message : ''}` })));
+  const run = (cmd) => new Promise((resolve) => exec(cmd, { windowsHide: true, timeout: 300000, env: { ...process.env, PATH: (() => { try { return require('../aiclis').searchPath(); } catch { return process.env.PATH; } })() } }, (err, stdout, stderr) => resolve({ ok: !err, output: `${stdout || ''}${stderr || ''}${err && !stderr ? err.message : ''}` })));
   return (async () => {
     if (def.install.check) {
       const c = await run(def.install.check);
@@ -244,9 +244,10 @@ function runInstall(serverId, root) {
     // a global tool may be "already installed": treat as success
     if (!r.ok && /already installed/i.test(r.output)) r.ok = true;
     if (r.ok && process.platform === 'win32') {
-      // make the new tool visible to this running app without a restart
-      const tools = path.join(require('os').homedir(), '.dotnet', 'tools');
-      if (!process.env.PATH.toLowerCase().includes(tools.toLowerCase())) process.env.PATH += path.delimiter + tools;
+      // make the new tool visible to this running app without a restart (dotnet tools, npm global)
+      for (const tools of [path.join(require('os').homedir(), '.dotnet', 'tools'), path.join(process.env.APPDATA || '', 'npm')]) {
+        if (!process.env.PATH.toLowerCase().includes(tools.toLowerCase())) process.env.PATH += path.delimiter + tools;
+      }
     }
     return r;
   })();

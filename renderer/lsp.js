@@ -17,7 +17,7 @@ const LSP = {
 
 // File extension -> LSP languageId (Monaco uses one id for .ts/.tsx, servers need to know JSX)
 const LSP_LANG_BY_EXT = { ts: 'typescript', mts: 'typescript', cts: 'typescript', tsx: 'typescriptreact', js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascriptreact',
-  py: 'python', pyi: 'python', cs: 'csharp', csx: 'csharp', dart: 'dart', c: 'c', h: 'cpp', cc: 'cpp', cpp: 'cpp', cxx: 'cpp', hpp: 'cpp', go: 'go', rs: 'rust' };
+  py: 'python', pyi: 'python', cs: 'csharp', csx: 'csharp', dart: 'dart', c: 'c', h: 'cpp', cc: 'cpp', cpp: 'cpp', cxx: 'cpp', hpp: 'cpp', go: 'go', rs: 'rust', php: 'php', sh: 'shellscript', bash: 'shellscript', zsh: 'shellscript', yml: 'yaml', yaml: 'yaml', kt: 'kotlin', kts: 'kotlin', rb: 'ruby', java: 'java', lua: 'lua' };
 const lspLanguageId = (model) => LSP_LANG_BY_EXT[ext(model.uri.fsPath)] || model.getLanguageId();
 
 const CI_KINDS = [null, 'Text', 'Method', 'Function', 'Constructor', 'Field', 'Variable', 'Class', 'Interface', 'Module', 'Property', 'Unit', 'Value', 'Enum', 'Keyword', 'Snippet', 'Color', 'File', 'Reference', 'Folder', 'EnumMember', 'Constant', 'Struct', 'Event', 'Operator', 'TypeParameter'];
@@ -657,15 +657,15 @@ $('#stLsp').onclick = async () => {
   const f = [...LSP.failed.entries()].find(([ck, v]) => ck.startsWith(`${lang}|`) && v.serverId);
   const failed = f && f[1];
   if (failed && failed.state === 'missing' && failed.install) {
-    if (confirm(`${failed.message}\n\nRun "${failed.install.command}" now?`)) installServer(failed.serverId);
+    if (confirm(`${failed.message}\n\nRun "${failed.install.command}" now?`)) installServer(failed.serverId, failed.install.command);
     return;
   }
   commands.lspShowLog();
 };
 
-async function installServer(serverId) {
+async function installServer(serverId, command) {
   showPanel('output');
-  const cmd = serverId === 'csharp' ? 'dotnet tool install --global csharp-ls' : '';
+  const cmd = command || (serverId === 'csharp' ? 'dotnet tool install --global csharp-ls' : `(the ${serverId} language server)`);
   const remote = String(state.root || '').startsWith('ssh://');
   log(`\n> ${cmd}${remote ? ' (on the remote machine)' : ''}\n`, 'info');
   status('Installing language server...');
