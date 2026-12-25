@@ -1034,3 +1034,25 @@ body.theme-hc .tab.active { outline: 1px solid var(--accent); }
 .dbx-resbar .dbx-rtabs { flex: 1; border-bottom: 0; padding: 0; }
 .dbx-resbar #dbxResultMsg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
 .dbx-grid-wrap { min-height: 60px; }
+
+/* Android (Phase 47) */
+.and-bar { display: inline-flex; gap: 4px; align-items: center; }
+.and-bar select { max-width: 220px; }
+#andDevice { min-width: 150px; }
+.lc-scroll { overflow: auto; flex: 1; min-height: 60px; height: calc(100% - 34px); }
+.lc-table td { font-family: var(--mono, Consolas, monospace); font-size: 12px; white-space: pre-wrap; padding: 1px 6px; vertical-align: top; }
+.lc-table .lc-time, .lc-table .lc-pid { color: #8b949e; white-space: nowrap; }
+.lc-table .lc-tag { color: #58a6ff; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lc-table { table-layout: fixed; width: 100%; }
+.lc-table td.lc-time { width: 150px; } .lc-table td.lc-pid { width: 100px; } .lc-table td.lc-tag { width: 170px; }
+.lc-table .lc-lvl { font-weight: 600; text-align: center; width: 28px; text-overflow: clip !important; }
+.lc-table td.lc-msg { white-space: pre-wrap !important; overflow: visible !important; text-overflow: clip !important; word-break: break-word; }
+.lc-V .lc-msg { color: #8b949e; } .lc-D .lc-msg { color: #79c0ff; }
+.lc-W .lc-msg, .lc-W .lc-lvl { color: #d29922; } .lc-E .lc-msg, .lc-E .lc-lvl, .lc-F .lc-msg, .lc-A .lc-msg { color: #f85149; }
+.lc-link { cursor: pointer; } .lc-link .lc-msg { text-decoration: underline dotted; }
+#lcSearch { width: 280px; } .lc-mine { white-space: nowrap; }
+.and-sec { font-weight: 600; margin: 12px 0 4px; }
+.and-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; } .and-row .dlg-input { width: 200px; }
+.and-dlg .var-table { width: 100%; } .and-dlg td button { margin-right: 4px; }
+.and-files-scroll { max-height: 220px; overflow: auto; }
+.and-bar-pct { display: inline-block; min-width: 120px; background: linear-gradient(90deg, rgba(63,185,80,.35) var(--p), transparent var(--p)); padding: 0 4px; }

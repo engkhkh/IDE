@@ -40,6 +40,12 @@ function classOf(file) {
   let text = '';
   try { text = fs.readFileSync(file, 'utf8'); } catch { /* unsaved */ }
   const pkg = (/^\s*package\s+([\w.]+)\s*;/m.exec(text) || [])[1];
+  if (/\.kt$/i.test(file)) {
+    // Kotlin: the class declared with the file's name, else the file facade class (FileKt)
+    const base = path.basename(file).replace(/\.kt$/i, '');
+    const declared = new RegExp(`\\b(class|object)\\s+${base}\\b`).test(text);
+    return `${pkg ? `${pkg}.` : ''}${declared ? base : `${base}Kt`}`;
+  }
   return `${pkg ? `${pkg}.` : ''}${path.basename(file).replace(/\.java$/i, '')}`;
 }
 // and back: the source of a frame "app.Main.twice (Main.java:5)"
@@ -48,6 +54,8 @@ function sourceOf(cls, fileName) {
   for (const sp of (launchArgs && launchArgs.sourcePaths) || []) {
     const f = path.join(sp, pkgPath, fileName);
     if (fs.existsSync(f)) return f;
+    const k = path.join(sp, pkgPath, fileName.replace(/\.java$/, '.kt'));
+    if (fs.existsSync(k)) return k;
   }
   for (const [f] of bps) if (path.basename(f) === fileName) return f;
   return null;
@@ -72,8 +80,10 @@ const cmd = (c) => new Promise((resolve) => { queue.push({ cmd: c, resolve }); p
 function go(c) { stopped = false; vars = new Map(); nextRef = 1; currentFrame = 1; if (jdb) jdb.stdin.write(`${c}\n`); }
 
 let vmStarted = null;
+let attachMode = false;
 async function scanEvents(chunk) {
-  if (vmStarted && /VM Started/.test(chunk)) { const r = vmStarted; vmStarted = null; r(); return; }
+  // launch: the program is suspended at its start ("VM Started"); attach (Android, a remote JVM): the first prompt
+  if (vmStarted && (/VM Started/.test(chunk) || (attachMode && PROMPT.test(chunk)))) { const r = vmStarted; vmStarted = null; r(); return; }
   let m = /(Breakpoint hit|Step completed): "thread=([^"]+)", ([\w$.<>]+)\(\), line=(\d+)/.exec(chunk);
   if (m) {
     const where = m[3].split('.');
@@ -185,6 +195,25 @@ async function start() {
   go('run');
 }
 
+// attach { host, port, sourcePaths }: a JVM / Android app already listening for a debugger (adb forward tcp:N jdwp:PID)
+async function attachTo() {
+  const a = launchArgs;
+  attachMode = true;
+  const attached = new Promise((r) => { vmStarted = r; });
+  jdb = spawn(bin('jdb'), ['-attach', `${a.host || 'localhost'}:${a.port}`, ...((a.sourcePaths || []).length ? ['-sourcepath', a.sourcePaths.join(path.delimiter)] : [])], { cwd: a.cwd, env: process.env, windowsHide: true });
+  jdb.stdout.on('data', (d) => onJdb(d.toString()));
+  jdb.stderr.on('data', (d) => { const t = d.toString().split('\n').filter((l) => l && !isNoise(l)).join('\n'); if (t) dap.output(`${t}\n`, 'console'); });
+  jdb.on('exit', () => end());
+  jdb.on('error', (e) => { dap.output(`jdb: ${e.message}\n`, 'stderr'); end(); });
+  const t = setTimeout(() => { if (vmStarted) { dap.output(`Could not attach to ${a.host || 'localhost'}:${a.port}\n`, 'stderr'); end(1); } }, 20000);
+  await attached;
+  clearTimeout(t);
+  for (const [, list] of bps) for (const b of list) await cmd(`stop at ${b.cls}:${b.line}`);
+  started = true;
+  dap.output(`Attached to ${a.host || 'localhost'}:${a.port}\n`, 'console');
+  go('cont');
+}
+
 const dap = createServer({
   initialize: () => {
     setTimeout(() => dap.event('initialized'), 0);
@@ -194,6 +223,12 @@ const dap = createServer({
     launchArgs = a;
     if (!a.mainClass) throw new Error('No main class to debug');
     if (configured) start().catch((e) => { dap.output(`${e.message}\n`, 'stderr'); end(1); });
+    return {};
+  },
+  attach: (a) => {
+    launchArgs = { ...a, attach: true };
+    if (!a.port) throw new Error('No port to attach to');
+    if (configured) attachTo().catch((e) => { dap.output(`${e.message}\n`, 'stderr'); end(1); });
     return {};
   },
   setBreakpoints: async (a) => {
@@ -211,7 +246,7 @@ const dap = createServer({
     return { breakpoints: now.map((b) => ({ verified: true, line: b.line })) };
   },
   setExceptionBreakpoints: () => ({}),
-  configurationDone: () => { configured = true; if (launchArgs && !started) start().catch((e) => { dap.output(`${e.message}\n`, 'stderr'); end(1); }); return {}; },
+  configurationDone: () => { configured = true; if (launchArgs && !started) (launchArgs.attach ? attachTo() : start()).catch((e) => { dap.output(`${e.message}\n`, 'stderr'); end(1); }); return {}; },
   threads: () => ({ threads: [{ id: 1, name: 'main' }] }),
   stackTrace: async () => {
     if (!stopped) return { stackFrames: [], totalFrames: 0 };
@@ -259,7 +294,11 @@ const dap = createServer({
   stepIn: () => { go('step'); return {}; },
   stepOut: () => { go('step up'); return {}; },
   pause: () => { if (jdb) jdb.stdin.write('suspend\n'); stopped = true; setTimeout(() => dap.event('stopped', { reason: 'pause', threadId: 1, allThreadsStopped: true }), 200); return {}; },
-  terminate: () => { if (vm && vm.exitCode == null) vm.kill(); return {}; },
+  terminate: () => {
+    if (vm && vm.exitCode == null) vm.kill();
+    else if (attachMode && jdb) { try { jdb.stdin.write('exit\n'); } catch { /* gone */ } setTimeout(() => end(0), 500); }
+    return {};
+  },
   disconnect: () => {
     try { if (jdb) jdb.stdin.write('exit\n'); } catch { /* gone */ }
     if (vm && vm.exitCode == null) vm.kill();

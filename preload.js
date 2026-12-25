@@ -141,6 +141,7 @@ contextBridge.exposeInMainWorld('ide', {
   history: { record: invoke('history:record'), list: invoke('history:list'), read: invoke('history:read') },
   trust: { get: invoke('trust:get'), set: invoke('trust:set'), list: invoke('trust:list') },
   mcp: { start: invoke('mcp:start'), stop: invoke('mcp:stop'), status: invoke('mcp:status'), folder: invoke('mcp:folder'), result: invoke('mcp:result') },
+  android: { sdk: invoke('android:sdk'), project: invoke('android:project'), devices: invoke('android:devices'), avds: invoke('android:avds'), startAvd: invoke('android:startAvd'), createAvd: invoke('android:createAvd'), apks: invoke('android:apks'), analyze: invoke('android:analyze'), createKeystore: invoke('android:createKeystore'), wrapper: invoke('android:wrapper'), adb: invoke('android:adb'), logcat: invoke('android:logcat') },
   msbuild: invoke('msbuild:evaluate'),
   themes: { search: invoke('themes:search'), install: invoke('themes:install'), list: invoke('themes:list'), remove: invoke('themes:remove') },
   ilspy: { types: invoke('ilspy:types'), decompile: invoke('ilspy:decompile') },
@@ -253,7 +254,7 @@ contextBridge.exposeInMainWorld('ide', {
   },
 
   on: (channel, fn) => {
-    const allowed = ['menu', 'proc:data', 'proc:exit', 'app:beforeClose', 'term:data', 'term:exit', 'fs:changed', 'settings:changed', 'lsp:state', 'lsp:notification', 'lsp:serverRequest', 'lsp:log', 'dap:message', 'dap:closed', 'dap:log', 'dap:installProgress', 'app:openPath', 'update:status', 'tests:output', 'tests:done', 'tests:debugReady', 'diag:sample', 'ai:chunk', 'ai:done', 'mcp:call', 'azure:progress', 'ctdbg:log', 'cpub:log', 'remote:closed', 'remote:log'];
+    const allowed = ['menu', 'proc:data', 'proc:exit', 'app:beforeClose', 'term:data', 'term:exit', 'fs:changed', 'settings:changed', 'lsp:state', 'lsp:notification', 'lsp:serverRequest', 'lsp:log', 'dap:message', 'dap:closed', 'dap:log', 'dap:installProgress', 'app:openPath', 'update:status', 'tests:output', 'tests:done', 'tests:debugReady', 'diag:sample', 'ai:chunk', 'ai:done', 'mcp:call', 'azure:progress', 'ctdbg:log', 'cpub:log', 'remote:closed', 'remote:log', 'android:logcat'];
     if (allowed.includes(channel)) ipcRenderer.on(channel, (_e, payload) => fn(payload));
   }
 });

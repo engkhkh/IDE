@@ -117,6 +117,9 @@ Chat, Containers window, Database Explorer (SQLite) and Settings Sync.
 | Debugging Java / PHP / Ruby / Go / Rust | ✅ **0.45** (jdb, Xdebug and rdbg through Nova's own adapters; Delve or GDB; GDB with Rust's printers) |
 | Go, Rust (Cargo), Ruby projects: build, run, Error List | ✅ **0.45** |
 | SQL Server Management Studio–like Database Explorer: SQL Server, PostgreSQL, MySQL / MariaDB, Oracle, SQLite, MongoDB, Redis | ✅ **0.46** (Databases / Tables / Views / Programmability, Script as, result tabs + Messages, CSV / JSON, query windows, editable rows) |
+| Android projects like Android Studio: Gradle build variants, devices / emulators, install and run, Logcat | ✅ **0.47** (Kotlin, Java, Compose; Device Manager, SDK Manager, APK Analyzer, signed bundle / APK, New Android Project) |
+| Debugging Android apps on a device or emulator | ✅ **0.47** (JDWP through adb forward, Nova's jdb adapter; Java and Kotlin sources) |
+| Android layout editor, Compose preview, Android profilers | ❌ |
 | WSL launch profiles | ❌ |
 | Shared projects (.shproj) | ✅ **0.43** (New Shared Project, .projitems items, Shared Project Reference; not built itself) |
 | Connected Services, Class View, Property Manager (C++) | ❌ |

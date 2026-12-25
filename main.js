@@ -122,6 +122,7 @@ const MENU = [
     { label: 'New', submenu: [
       { label: 'Project...', key: 'Ctrl+Shift+N', cmd: 'newProject' },
       { label: 'Project in Another Language (C, C++, Java, PHP, Python, Assembly)...', cmd: 'newLanguageProject' },
+      { label: 'Android Project (Kotlin, Java, Jetpack Compose)...', cmd: 'newAndroidProject' },
       { label: 'File...', key: 'Ctrl+N', cmd: 'newFile' }
     ] },
     { label: 'Open Project/Solution...', cmd: 'openSolution' },
@@ -333,7 +334,11 @@ const MENU = [
     { label: 'Create Git Repository', cmd: 'gitInit' }
   ]],
   ['&Tools', [
-    { label: 'Check Language Tools (compilers, JDK, PHP, Python, NASM, GDB)', cmd: 'checkLanguageTools' },
+    { label: 'Check Language Tools (compilers, JDK, PHP, Python, NASM, GDB, Android SDK)', cmd: 'checkLanguageTools' },
+    { label: 'Android', submenu: [
+      { label: 'Device Manager', cmd: 'androidDeviceManager' }, { label: 'Logcat', cmd: 'androidLogcat' }, { label: 'SDK Manager', cmd: 'androidSdkManager' }, '-',
+      { label: 'Sync Project with Gradle Files', cmd: 'androidSync' }, { label: 'Generate Signed Bundle / APK...', cmd: 'androidSignedBuild' }, { label: 'Analyze APK...', cmd: 'androidAnalyzeApk' }
+    ] },
     { label: 'New Terminal', key: 'Ctrl+Shift+`', cmd: 'newTerminal' },
     { label: 'Split Terminal', key: 'Ctrl+Shift+5', cmd: 'splitTerminal' },
     '-',
@@ -589,6 +594,20 @@ ipc.handle('project:detect', async (_e, root) => {
     return { type: 'dotnet', label: '.NET', solution: slns[0] || null, projects: projs, startup };
   }
   if (await exists(path.join(root, 'pubspec.yaml'))) return { type: 'flutter', label: 'Flutter' };
+  // an Android (Gradle) project: settings.gradle(.kts) + a module with com.android.application / library
+  if ((await exists(path.join(root, 'settings.gradle'))) || (await exists(path.join(root, 'settings.gradle.kts')))) {
+    for (const f of ['app/build.gradle.kts', 'app/build.gradle']) {
+      const t = await fs.readFile(path.join(root, f), 'utf8').catch(() => '');
+      if (/com\.android\.application|android\.application/.test(t)) return { type: 'android', label: 'Android', kotlin: /kotlin/.test(t) };
+    }
+    const s = (await fs.readFile(path.join(root, 'settings.gradle.kts'), 'utf8').catch(() => '')) + (await fs.readFile(path.join(root, 'settings.gradle'), 'utf8').catch(() => ''));
+    for (const m of require('./main/android').parseModules(s)) {
+      for (const f of ['build.gradle.kts', 'build.gradle']) {
+        const t = await fs.readFile(path.join(root, ...m.split('/'), f), 'utf8').catch(() => '');
+        if (/com\.android\.application|android\.application/.test(t)) return { type: 'android', label: 'Android', kotlin: /kotlin/.test(t) };
+      }
+    }
+  }
   if (await exists(path.join(root, 'package.json'))) {
     let scripts = {};
     try { scripts = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8')).scripts || {}; } catch {}
@@ -697,7 +716,7 @@ const services = [
   require('./main/httpclient'), require('./main/spellcheck'), require('./main/endpoints'),
   require('./main/ai'), require('./main/containers'), require('./main/database'), require('./main/settingssync'),
   require('./main/localhistory'), require('./main/trust'), require('./main/mcp'), require('./main/projectfiles'),
-  require('./main/themes'), require('./main/dotnettools'), require('./main/nodeheap'), require('./main/mcpclient'), require('./main/azuredeploy'), require('./main/containerdebug'), require('./main/compose'), require('./main/containerpublish')
+  require('./main/themes'), require('./main/dotnettools'), require('./main/nodeheap'), require('./main/mcpclient'), require('./main/azuredeploy'), require('./main/containerdebug'), require('./main/compose'), require('./main/containerpublish'), require('./main/android')
 ];
 for (const s of services) s.register({ ipcMain: ipc, send, broadcast, ownerId, app, SKIP_DIRS, procPid: (id) => { const p = procs.get(id); return p ? p.child.pid : null; } });
 

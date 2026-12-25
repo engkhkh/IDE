@@ -344,6 +344,36 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Android, like Android Studio (Phase 47)
+
+Nova opens **Gradle Android projects** (Kotlin, Java, Jetpack Compose) — `settings.gradle(.kts)` with a module that applies
+`com.android.application` — and works the way Android Studio does:
+
+- **Toolbar**: the run configuration (the app module), the **Build Variant** (debug, release, your build types and
+  flavors) and the **target device** — running emulators and USB / Wi-Fi phones from `adb`, and your virtual devices
+  (pick one to start it).
+- **Build** (Ctrl+Shift+B) runs `gradlew :app:assemble<Variant>`, Rebuild `clean` + assemble; Kotlin, javac and AAPT
+  errors go to the Error List. The JDK comes from `JAVA_HOME` or Android Studio's own (`jbr`).
+- **Run** (Ctrl+F5) builds, `adb install`s the APK on the device and starts the launcher activity, then opens **Logcat**.
+- **Debug** (F5) starts the app waiting for a debugger (`am start -D`), forwards its JDWP port (`adb forward tcp:N
+  jdwp:PID`) and attaches Nova's jdb adapter: breakpoints in Java and Kotlin sources, call stack, locals, evaluate.
+  Stop detaches and stops the app.
+- **Logcat** (Tools ▸ Android ▸ Logcat): live `adb logcat`, **package:mine** (only your app's process), level filter,
+  search (`tag:Name`, `-exclude`, `/regex/`), colours per level; double-click a stack-trace line to open the source.
+- **Device Manager**: running devices, virtual devices (Start, Cold Boot, Wipe Data, stop), **Create Device**
+  (`avdmanager` with an installed system image), **Wi-Fi** pairing / connect (Wireless debugging).
+- **SDK Manager**: where the SDK is (settings `androidSdk`, `ANDROID_HOME`, `local.properties`, Android Studio's default
+  folder), what is installed (platforms, build-tools, emulator, system images), and `sdkmanager --install`.
+- **APK Analyzer**: package, version, SDK levels, permissions, DEX classes / method references, native ABIs, and the
+  raw / download size of every part.
+- **Generate Signed Bundle / APK**: a new keystore (keytool) or an existing one; `bundle<Variant>` / `assemble<Variant>`
+  with `-Pandroid.injected.signing.*` (the passwords are not shown in the Output window).
+- **File ▸ New ▸ Android Project**: Empty Activity (Jetpack Compose), Empty Views Activity (Kotlin or Java), with the
+  package name and minimum SDK; the Gradle wrapper is added when Gradle is installed.
+
+Needed on the computer: the Android SDK (install **Android Studio** once, or the command-line tools) and a JDK 17+.
+Not in Nova: the layout editor / Compose preview, the profilers and the emulator itself (Nova starts Google's).
+
 ## Database Explorer like SQL Server Management Studio: SQL and NoSQL, Oracle (Phase 46)
 
 View ▸ Database Explorer (＋) connects to **SQL Server, PostgreSQL, MySQL / MariaDB, Oracle, SQLite, MongoDB and Redis**
