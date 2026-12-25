@@ -1,6 +1,6 @@
 {
   "name": "nova-ide",
-  "version": "0.44.0",
+  "version": "0.45.0",
   "description": "Nova IDE - a Visual Studio style IDE for .NET, built with Electron and Monaco",
   "main": "main.js",
   "scripts": {
@@ -76,7 +76,8 @@
       "node_modules/@lydell/**",
       "node_modules/typescript/**",
       "node_modules/typescript-language-server/**",
-      "node_modules/pyright/**"
+      "node_modules/pyright/**",
+      "main/adapters/**"
     ],
     "win": {
       "target": [

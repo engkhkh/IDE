@@ -555,11 +555,16 @@ async function detectNative(root) {
   }
   if (await exists(path.join(root, 'pom.xml'))) return { type: 'maven', label: 'Java (Maven)' };
   for (const g of ['build.gradle', 'build.gradle.kts']) if (await exists(path.join(root, g))) { const t = await read(g); return { type: 'gradle', label: 'Java (Gradle)', application: /\bapplication\b/.test(t), wrapper: await exists(path.join(root, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew')) }; }
+  if (await exists(path.join(root, 'go.mod'))) { const t = await read('go.mod'); const mod = (/^module\s+(\S+)/m.exec(t) || [])[1] || path.basename(root); return { type: 'go', label: 'Go', module: mod, name: mod.split('/').pop() }; }
+  if (await exists(path.join(root, 'Cargo.toml'))) { const t = await read('Cargo.toml'); return { type: 'rust', label: 'Rust (Cargo)', name: (/^\s*name\s*=\s*"([^"]+)"/m.exec(t) || [])[1] || path.basename(root), workspace: /^\[workspace\]/m.test(t) }; }
   if (await exists(path.join(root, 'composer.json')) || (await findFiles(root, /\.php$/i, 2)).length) {
     const web = (await exists(path.join(root, 'public', 'index.php'))) ? 'public' : (await exists(path.join(root, 'index.php'))) ? '.' : null;
     return { type: 'php', label: 'PHP', web };
   }
+  if (await exists(path.join(root, 'Gemfile')) || (await findFiles(root, /\.rb$/i, 1)).length) return { type: 'ruby', label: 'Ruby' };
   if ((await findFiles(root, /\.py$/i, 1)).length) return { type: 'python', label: 'Python' };
+  if ((await findFiles(root, /\.go$/i, 2)).length) return { type: 'go', label: 'Go', name: path.basename(root), loose: true };
+  if ((await findFiles(root, /\.rs$/i, 2)).length) return { type: 'rust', label: 'Rust', name: path.basename(root), loose: true };
   const cpp = await findFiles(root, /\.(cpp|cc|cxx|c\+\+)$/i, 3);
   const c = await findFiles(root, /\.c$/, 3);
   if (cpp.length) return { type: 'cpp', label: 'C++', sources: [...cpp, ...c] };

@@ -114,7 +114,8 @@ Chat, Containers window, Database Explorer (SQLite) and Settings Sync.
 | Code Cleanup (profiles, Ctrl+K Ctrl+E, project / solution) | ✅ **0.43** (dotnet format + Nova's Sort usings) |
 | C / C++ (gcc, CMake, Make), Java (javac, Maven, Gradle), PHP, Python, assembly (NASM, GAS) projects: build, run, Error List | ✅ **0.44** (Visual Studio: C++ only, MSVC) |
 | Debugging C / C++ / assembly | ✅ **0.44** (GDB 14+ through its Debug Adapter Protocol) |
-| Debugging Java / PHP | ❌ (they run without debugging) |
+| Debugging Java / PHP / Ruby / Go / Rust | ✅ **0.45** (jdb, Xdebug and rdbg through Nova's own adapters; Delve or GDB; GDB with Rust's printers) |
+| Go, Rust (Cargo), Ruby projects: build, run, Error List | ✅ **0.45** |
 | WSL launch profiles | ❌ |
 | Shared projects (.shproj) | ✅ **0.43** (New Shared Project, .projitems items, Shared Project Reference; not built itself) |
 | Connected Services, Class View, Property Manager (C++) | ❌ |

@@ -344,6 +344,24 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Debugging in every language; Go, Rust and Ruby projects (Phase 45)
+
+F5 now debugs every language Nova builds — breakpoints (also conditional), call stack, locals, watch / evaluate,
+step in / over / out, continue:
+
+| Language | Debugger | Notes |
+| --- | --- | --- |
+| C, C++, assembly, **Rust**, **Go** | GDB 14+ (`gdb -i dap`) | Rust: Rust's GDB pretty printers (String, Vec…) load from the toolchain; Go: Delve (`dlv dap`) when installed, else GDB (built with `-gcflags all=-N -l`) |
+| **Java** (plain, Maven, Gradle) | Nova's adapter on **jdb** (in every JDK) | the program runs in its own JVM with JDWP; objects and arrays expand; Maven dependencies on the class path |
+| **PHP** (scripts and web sites) | Nova's adapter for **Xdebug** (DBGp) | a site runs in `php -S` with Xdebug on for every request; `$_GET`, superglobals, nested arrays / objects |
+| **Ruby** | **rdbg** (the debug gem, Ruby 3.1+) | |
+| Python, C#/.NET, Node.js | debugpy, netcoredbg, js-debug | as before |
+
+New project types: **Go** (`go.mod` or `.go` files: `go build` into `build/<cfg>`), **Rust** (`Cargo.toml`: `cargo build` /
+`cargo run` / `--release`; single `.rs` files: `rustc`), **Ruby** (`ruby` to run, `ruby -wc` to check); their compiler
+errors go to the Error List, and New Project in Another Language has Go, Rust and Ruby templates. Check Language Tools
+also lists jdb, Xdebug, Delve, cargo, ruby and rdbg, with install commands for the missing ones.
+
 ## C, C++, Java, PHP, Python and assembly projects (Phase 44)
 
 Open a folder (or make one with **File ▸ New ▸ Project in Another Language...**) and Build (Ctrl+Shift+B),

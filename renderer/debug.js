@@ -207,7 +207,9 @@ async function startDebugging({ stopAtEntry = false } = {}) {
     DBG.config = { ...r, config };
     DBG.container = pre && pre.container ? pre.container : null;
     log(`\n------ Debugging ${r.name} (${config.type}${DBG.container ? `, in container ${DBG.container.container}` : ''}) started: ${new Date().toLocaleTimeString()} ------\n`, 'info');
-    const s = await createSession(config.type, null, pre && pre.pipe ? pre.hostCwd : config.cwd, pre && pre.pipe);
+    const adapterArgs = config.adapterArgs;
+    delete config.adapterArgs;
+    const s = await createSession(config.type, null, pre && pre.pipe ? pre.hostCwd : config.cwd, pre && pre.pipe, adapterArgs);
     if (!s) return;
     s.name = r.name;
     DBG.root = s;
@@ -252,15 +254,15 @@ async function debugAttach({ pid, name, cwd }) {
 }
 window.debugAttach = debugAttach;
 
-async function createSession(type, parent, cwd, pipe) {
-  let res = await api.dap.start({ type, parentId: parent ? parent.id : undefined, cwd, pipe });
+async function createSession(type, parent, cwd, pipe, adapterArgs) {
+  let res = await api.dap.start({ type, parentId: parent ? parent.id : undefined, cwd, pipe, adapterArgs });
   if (res.missing && res.installable) {
     if (!confirm(res.remote ? `${res.message}\n\nInstall it there now?` : `${res.message}\n\nDownload and install it now?`)) { status('Debugger not installed'); return null; }
     showPanel('output');
     const inst = await api.dap.install(type, res.remote ? pipe : undefined);
     log(`${inst.output}\n`, inst.ok ? 'info' : 'stderr');
     if (!inst.ok) { status('Debugger install failed (see Output)'); return null; }
-    res = await api.dap.start({ type, cwd, pipe });
+    res = await api.dap.start({ type, cwd, pipe, adapterArgs });
   }
   if (res.error) { log(`${res.error}\n`, 'stderr'); showPanel('output'); status('Could not start the debugger'); return null; }
   const s = new DebugSession(res.id, type, parent);
@@ -393,7 +395,8 @@ async function onEvent(s, ev) {
       log(`${s.prefix || ''}The program has exited with code ${b.exitCode} (0x${(b.exitCode >>> 0).toString(16)}).\n`, 'info');
       bus.emit('debugEvent', { kind: 'exited', session: s, exitCode: b.exitCode });
       break;
-    case 'terminated': endSession(s); break;
+    // GDB may send the program's last output just after terminated: give it a moment
+    case 'terminated': if (s.type === 'gdb') setTimeout(() => endSession(s), 400); else endSession(s); break;
     case 'breakpoint': onBreakpointEvent(b); break;
     case 'capabilities': Object.assign(s.caps, b.capabilities || {}); break;
     case 'process':

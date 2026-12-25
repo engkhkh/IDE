@@ -43,7 +43,7 @@ test('GDB debug adapter: gdb -i dap, GDB 14+, launch after configurationDone', (
   assert.match(src('renderer/debug.js'), /if \(s\.type === 'gdb'\) \{\n\s*await s\.initializedP;\n\s*await configureSession\(s\);\n\s*await s\.request\(request, config, 0\);/);
   const n = src('renderer/native.js');
   assert.match(n, /TYPE_ALIASES\.cppdbg = 'gdb';/);
-  assert.match(n, /config: \{ type: 'gdb', request: 'launch', program: '', args: \[\], cwd: state\.root, stopAtBeginningOfMainSubprogram: !!opts\.stopAtEntry \}/);
+  assert.match(n, /\{ type: 'gdb', request: 'launch', program: '', args: \[\], cwd: state\.root, stopAtBeginningOfMainSubprogram: !!opts\.stopAtEntry \}/);
 });
 
 test('build commands and templates', () => {

@@ -70,6 +70,32 @@ const ADAPTERS = {
       ? 'GDB 14 or newer was not found. Install it with MSYS2 (pacman -S mingw-w64-ucrt-x86_64-gdb) or WinLibs and put its bin folder on PATH, or set "debuggers": { "gdb": "C:\\...\\gdb.exe" } in settings.'
       : 'GDB 14 or newer was not found. Install it (sudo apt install gdb), or set "debuggers": { "gdb": "/path/to/gdb" } in settings.'
   },
+  // Nova's own adapters (main/adapters, run with Electron as Node): PHP through Xdebug, Java through jdb, Ruby through rdbg
+  php: {
+    name: 'PHP (Xdebug)',
+    find: async () => ownAdapter('php-xdebug.js'),
+    spec: (file) => ({ kind: 'stdio', command: process.execPath, args: [file], env: { ELECTRON_RUN_AS_NODE: '1' } }),
+    missing: 'The PHP debug adapter is missing from this Nova build.'
+  },
+  java: {
+    name: 'Java (jdb)',
+    find: async () => ownAdapter('java-jdb.js'),
+    spec: (file) => ({ kind: 'stdio', command: process.execPath, args: [file], env: { ELECTRON_RUN_AS_NODE: '1' } }),
+    missing: 'The Java debug adapter is missing from this Nova build.'
+  },
+  rdbg: {
+    name: 'Ruby (rdbg)',
+    find: async () => ownAdapter('ruby-rdbg.js'),
+    spec: (file) => ({ kind: 'stdio', command: process.execPath, args: [file], env: { ELECTRON_RUN_AS_NODE: '1' } }),
+    missing: 'The Ruby debug adapter is missing from this Nova build.'
+  },
+  // Go: Delve (dlv dap) when installed
+  go: {
+    name: 'Go (Delve)',
+    find: async (s) => { const custom = s.debuggers && s.debuggers.dlv; return custom && fs.existsSync(custom) ? custom : findExecutable('dlv', [path.join(os.homedir(), 'go', 'bin')]); },
+    spec: (exe) => ({ kind: 'server', command: exe, args: ['dap', '--listen=127.0.0.1:0'] }),
+    missing: 'Delve was not found: go install github.com/go-delve/delve/cmd/dlv@latest (Nova uses GDB for Go until then).'
+  },
   python: {
     name: 'Python (debugpy)',
     find: async (s) => {
@@ -106,6 +132,11 @@ function run(cmd, opts = {}) {
     (err, stdout, stderr) => resolve({ ok: !err, code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, stdout: stdout || '', stderr: stderr || (err && !stdout ? err.message : '') })));
 }
 
+// Nova's own adapters live in main/adapters (unpacked from app.asar: Node runs them as plain files)
+function ownAdapter(file) {
+  const p = path.join(__dirname, 'adapters', file).replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
+  return fs.existsSync(p) ? p : null;
+}
 async function resolveAdapter(type) {
   const a = ADAPTERS[type];
   if (!a) return { ok: false, message: `No debugger for "${type}"` };
@@ -208,7 +239,7 @@ function connect(id, port) {
   });
 }
 
-async function start({ type, parentId, cwd, pipe }, owner = 0) {
+async function start({ type, parentId, cwd, pipe, adapterArgs }, owner = 0) {
   const id = nextId++;
   const rec = { id, owner, buffer: Buffer.alloc(0), stderr: '' };
   sessions.set(id, rec);
@@ -255,6 +286,8 @@ async function start({ type, parentId, cwd, pipe }, owner = 0) {
   const r = await resolveAdapter(type);
   if (!r.ok) { sessions.delete(id); return { error: r.message, missing: r.missing, installable: r.installable, name: r.name }; }
   const spec = r.spec;
+  // extra arguments for the adapter process itself (GDB: -iex commands that load Rust's pretty printers)
+  if (Array.isArray(adapterArgs) && adapterArgs.length && type === 'gdb') spec.args = [...adapterArgs.map(String), ...spec.args];
   // the debugger runs elsewhere (a container): `docker exec -i <name> /remote_debugger/netcoredbg --interpreter=vscode`
   if (pipe && pipe.program) { spec.command = pipe.program; spec.args = [...(pipe.args || []), pipe.debugger, ...spec.args]; spec.kind = 'stdio'; rec.pipe = true; }
   const proc = spawn(spec.command, spec.args, { cwd: cwd || os.homedir(), env: { ...process.env, ...(spec.env || {}) }, windowsHide: true });

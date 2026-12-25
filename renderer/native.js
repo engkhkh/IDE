@@ -1,12 +1,13 @@
 // Nova IDE - projects in other languages: C and C++ (loose sources, CMake, Make), Java (plain sources, Maven, Gradle),
 // PHP, Python and assembly (NASM, GAS). Build / Rebuild / Clean / Run (Ctrl+F5) use the language's own tools;
-// F5 debugs C, C++ and assembly with GDB (its Debug Adapter Protocol: gdb -i dap) and Python with debugpy.
+// F5 debugs C, C++, assembly, Rust and Go with GDB (gdb -i dap) or Delve, Java with jdb, PHP with Xdebug, Ruby with rdbg
+// (Nova's adapters in main/adapters) and Python with debugpy. Go, Rust and Ruby build and run here too.
 // The project type comes from main.js (detectNative); File > New > Project in Another Language... makes one.
 'use strict';
 
 const NAT = { tools: null };
-const NAT_TYPES = new Set(['cmake', 'make', 'maven', 'gradle', 'php', 'cpp', 'c', 'java', 'asm', 'python']);
-const NAT_FILE_TYPES = { c: 'c', cpp: 'cpp', cc: 'cpp', cxx: 'cpp', java: 'java', php: 'php', py: 'python', asm: 'asm', s: 'asm', nasm: 'asm' };
+const NAT_TYPES = new Set(['cmake', 'make', 'maven', 'gradle', 'php', 'cpp', 'c', 'java', 'asm', 'python', 'go', 'rust', 'ruby']);
+const NAT_FILE_TYPES = { c: 'c', cpp: 'cpp', cc: 'cpp', cxx: 'cpp', java: 'java', php: 'php', py: 'python', asm: 'asm', s: 'asm', nasm: 'asm', go: 'go', rs: 'rust', rb: 'ruby' };
 const natWin = () => /^[A-Za-z]:|\\/.test(state.root || (state.active && state.active.path) || '');
 const natExe = (p) => (natWin() ? `${p}.exe` : p);
 const natCfg = () => (($('#config') && $('#config').value) || 'Debug');
@@ -25,7 +26,7 @@ function natKind() {
   if ((!p.type || p.type === 'folder') && state.active && state.active.path) return NAT_FILE_TYPES[ext(state.active.path)] || null;
   return null;
 }
-const natCompiled = (k) => ['c', 'cpp', 'asm', 'cmake', 'make'].includes(k);
+const natCompiled = (k) => ['c', 'cpp', 'asm', 'cmake', 'make', 'go', 'rust'].includes(k);
 
 // sources of the folder (fresh: files may have been added since it was opened)
 async function natSources(re, depth = 6) {
@@ -223,8 +224,60 @@ async function natPythonCommand(kind) {
   return { command: `${py} ${natQ(natRel(file))}`, tool: py };
 }
 
+// ---------------- Go ----------------
+async function natGoCommand(kind) {
+  const cfg = natCfg();
+  const p = state.project || {};
+  const name = (p.name || baseName(state.root)).replace(/[^\w.-]/g, '_');
+  const outDir = `${state.root}${sep()}build${sep()}${cfg}`;
+  const exe = `${outDir}${sep()}${natExe(name)}`;
+  if (kind === 'clean') return { command: natWin() ? `go clean && if exist build rmdir /s /q build` : 'go clean && rm -rf build' };
+  // Debug: no optimisation or inlining, so the debugger sees every variable and line
+  const flags = cfg === 'Release' ? '-ldflags="-s -w"' : '-gcflags="all=-N -l"';
+  const what = p.loose ? (await natSources(/\.go$/i, 0)).filter((f) => !/_test\.go$/i.test(f)).map((f) => natQ(natRel(f))).join(' ') : '.';
+  const build = `go build${kind === 'rebuild' ? ' -a' : ''} ${flags} -o ${natQ(natRel(exe))} ${what}`;
+  return { command: kind === 'run' ? `${build} && ${natQ(exe)}` : build, exe, tool: 'go' };
+}
+// ---------------- Rust ----------------
+async function natRustCommand(kind) {
+  const cfg = natCfg();
+  const p = state.project || {};
+  const rel = cfg === 'Release';
+  if (p.loose) {
+    const file = state.active && /\.rs$/i.test(state.active.path) ? state.active.path : (await natSources(/^main\.rs$/i, 2))[0] || (await natSources(/\.rs$/i, 2))[0];
+    const outDir = `${state.root}${sep()}build${sep()}${cfg}`;
+    const exe = `${outDir}${sep()}${natExe(baseName(file).replace(/\.rs$/i, ''))}`;
+    if (kind === 'clean') return { command: natWin() ? 'if exist build rmdir /s /q build' : 'rm -rf build' };
+    await api.createDir(outDir).catch(() => {});
+    const build = `rustc ${rel ? '-O' : '-g'} ${natQ(natRel(file))} -o ${natQ(natRel(exe))}`;
+    return { command: kind === 'run' ? `${build} && ${natQ(exe)}` : build, exe, tool: 'rustc' };
+  }
+  const exe = `${state.root}${sep()}target${sep()}${rel ? 'release' : 'debug'}${sep()}${natExe(p.name || baseName(state.root))}`;
+  const r = rel ? ' --release' : '';
+  if (kind === 'clean') return { command: 'cargo clean' };
+  if (kind === 'rebuild') return { command: `cargo clean && cargo build${r}`, exe, tool: 'cargo' };
+  if (kind === 'run') return { command: `cargo run${r}`, exe, tool: 'cargo' };
+  return { command: `cargo build${r}`, exe, tool: 'cargo' };
+}
+// ---------------- Ruby ----------------
+async function natRubyCommand(kind) {
+  if (kind === 'clean') return { error: 'Ruby has nothing to clean' };
+  if (kind === 'build' || kind === 'rebuild') {
+    // Build = syntax check (ruby -wc) of every file
+    const files = (await natSources(/\.rb$/i, 8)).slice(0, 400);
+    if (!files.length) return { error: 'No .rb files in the folder' };
+    return { command: files.map((f) => `ruby -wc ${natQ(natRel(f))}`).join(' && '), tool: 'ruby' };
+  }
+  const file = state.active && /\.rb$/i.test(state.active.path) ? state.active.path : (await natSources(/^(main|app)\.rb$/i, 1))[0] || (await natSources(/\.rb$/i, 1))[0];
+  if (!file) return { error: 'Open the Ruby file to run' };
+  return { command: `ruby ${natQ(natRel(file))}`, tool: 'ruby', file };
+}
+
 async function natCommand(kind) {
   const k = natKind();
+  if (k === 'go') return natGoCommand(kind);
+  if (k === 'rust') return natRustCommand(kind);
+  if (k === 'ruby') return natRubyCommand(kind);
   if (k === 'cpp' || k === 'c') return natCcCommand(kind, k);
   if (k === 'asm') return natAsmCommand(kind);
   if (k === 'cmake') return natCmakeCommand(kind);
@@ -252,7 +305,15 @@ const NAT_INSTALL = {
   python3: ['Python', 'winget install Python.Python.3.12', 'sudo apt install python3'],
   nasm: ['NASM', 'winget install NASM.NASM', 'sudo apt install nasm'],
   ml64: ['MASM (ml64)', 'Visual Studio Build Tools with "Desktop development with C++"; start Nova from a Developer Command Prompt', 'MASM is Windows-only'],
-  gdb: ['GDB 14+', 'MSYS2: pacman -S mingw-w64-ucrt-x86_64-gdb', 'sudo apt install gdb']
+  gdb: ['GDB 14+', 'MSYS2: pacman -S mingw-w64-ucrt-x86_64-gdb', 'sudo apt install gdb'],
+  jdb: ['jdb (comes with the JDK)', 'winget install Microsoft.OpenJDK.21', 'sudo apt install default-jdk'],
+  go: ['Go', 'winget install GoLang.Go', 'sudo apt install golang-go (or go.dev/dl)'],
+  dlv: ['Delve (Go debugger)', 'go install github.com/go-delve/delve/cmd/dlv@latest', 'go install github.com/go-delve/delve/cmd/dlv@latest'],
+  cargo: ['Rust (cargo)', 'winget install Rustlang.Rustup', 'curl https://sh.rustup.rs -sSf | sh'],
+  rustc: ['Rust (rustc)', 'winget install Rustlang.Rustup', 'curl https://sh.rustup.rs -sSf | sh'],
+  ruby: ['Ruby', 'winget install RubyInstallerTeam.RubyWithDevKit.3.3', 'sudo apt install ruby-full'],
+  rdbg: ['rdbg (Ruby debugger)', 'gem install debug', 'gem install debug'],
+  xdebug: ['Xdebug (PHP debugger)', 'download php_xdebug.dll for your PHP from xdebug.org/download, add zend_extension=xdebug to php.ini', 'sudo apt install php-xdebug']
 };
 function natHint(tool, code, outText) {
   const t = (tool || '').replace(/^\.\//, '').replace(/\.(bat|cmd|exe)$/i, '');
@@ -305,19 +366,86 @@ resolveLaunchConfig = async function (opts) { // eslint-disable-line no-func-ass
         if (code !== 0) return { error: code === null ? 'Build could not start.' : 'Build failed. Fix the errors and try again.' };
         const exe = c.exe || (c.afterBuild && await c.afterBuild());
         if (!exe) return { error: 'Built, but no executable target was found' };
-        return { patch: { program: exe } };
+        const patch = { program: exe };
+        // Rust: GDB loads Rust's pretty printers (String, Vec, Option...) from the toolchain, as rust-gdb does
+        if (k === 'rust') {
+          const r = await api.capture('rustc --print sysroot', state.root);
+          const etc = r.ok ? `${r.stdout.trim()}${sep()}lib${sep()}rustlib${sep()}etc` : null;
+          if (etc) patch.adapterArgs = ['-iex', `add-auto-load-safe-path ${etc}`, '-iex', `directory ${etc}`, '-iex', `source ${etc}${sep()}gdb_load_rust_pretty_printers.py`];
+        }
+        return { patch };
       },
-      config: { type: 'gdb', request: 'launch', program: '', args: [], cwd: state.root, stopAtBeginningOfMainSubprogram: !!opts.stopAtEntry }
+      config: k === 'go' && (await api.dap.resolve('go').catch(() => ({}))).ok
+        ? { type: 'go', request: 'launch', mode: 'exec', program: '', args: [], cwd: state.root, stopOnEntry: !!opts.stopAtEntry }
+        : { type: 'gdb', request: 'launch', program: '', args: [], cwd: state.root, stopAtBeginningOfMainSubprogram: !!opts.stopAtEntry }
     };
   }
-  if (['java', 'maven', 'gradle', 'php'].includes(k)) {
-    status(`Debugging ${k === 'php' ? 'PHP' : 'Java'} is not supported yet: started without debugging (Ctrl+F5)`);
-    setTimeout(() => commands.runNoDebug(), 0);
-    return { error: `Debugging ${k === 'php' ? 'PHP' : 'Java'} is not supported yet: the program was started without the debugger.` };
+  if (['java', 'maven', 'gradle'].includes(k)) return natJavaLaunch(k, opts);
+  if (k === 'php') return natPhpLaunch(opts);
+  if (k === 'ruby') {
+    const c = await natRubyCommand('run');
+    if (c.error) return { error: c.error };
+    return { name: baseName(c.file), config: { type: 'rdbg', request: 'launch', program: c.file, cwd: state.root, stopOnEntry: !!opts.stopAtEntry, rdbg: state.settings.rdbgPath || 'rdbg' } };
   }
   return natResolveBase(opts);
 };
+// Java: build, then the debugger starts the JVM (classes + sources of the project)
+async function natJavaLaunch(k, opts) {
+  const files = await natSources(/\.java$/i, 10);
+  const mainFiles = k === 'java' ? files : files.filter((f) => /[\\/]src[\\/]main[\\/]/.test(f));
+  const mainClass = await natJavaMain(mainFiles);
+  if (!mainClass) return { error: 'No class with a main method to debug' };
+  // the source roots: each file's folder minus its package path
+  const roots = new Set();
+  for (const f of mainFiles) {
+    const pkg = (/^\s*package\s+([\w.]+)\s*;/m.exec(await natRead(f)) || [])[1];
+    let d = dirName(f);
+    if (pkg) for (let i = 0; i < pkg.split('.').length; i++) d = dirName(d);
+    roots.add(d);
+  }
+  const R = (...p) => [state.root, ...p].join(sep());
+  return {
+    name: mainClass,
+    preLaunch: async () => {
+      const c = await natCommand('build');
+      if (!c || c.error) return { error: (c && c.error) || 'Nothing to build' };
+      const code = await natExecBase('build', c.command);
+      natHint(c.tool, code, '');
+      if (code !== 0) return { error: code === null ? 'Build could not start.' : 'Build failed. Fix the errors and try again.' };
+      let classPaths = k === 'java' ? [R('build', 'classes')] : k === 'maven' ? [R('target', 'classes')] : [R('build', 'classes', 'java', 'main'), R('build', 'resources', 'main')];
+      // Maven dependencies: their jars on the class path
+      if (k === 'maven' && /<dependency>/.test(await natRead(R('pom.xml')))) {
+        const cpFile = R('target', 'nova-classpath.txt');
+        await api.capture(`mvn -B -q dependency:build-classpath -Dmdep.outputFile=${natQ(cpFile)}`, state.root);
+        const cp = (await natRead(cpFile)).trim();
+        if (cp) classPaths = [...classPaths, ...cp.split(natWin() ? ';' : ':')];
+      }
+      return { patch: { classPaths } };
+    },
+    config: { type: 'java', request: 'launch', mainClass, classPaths: [], sourcePaths: [...roots], cwd: state.root, args: [], stopOnEntry: !!opts.stopAtEntry, javaHome: state.settings.javaHome || undefined }
+  };
+}
+// PHP: Xdebug; a web site runs in php -S with Xdebug on for every request, the page opens in the browser
+async function natPhpLaunch(opts) {
+  const c = await natPhpCommand('run');
+  if (c.error) return { error: c.error };
+  const php = state.settings.phpPath || 'php';
+  if (c.web) {
+    const p = state.project;
+    const port = state.settings.phpPort || 8000;
+    const url = NAT.openUrl;
+    setTimeout(() => { if (DBG.root) { api.openExternal(url); log(`Opened ${url} in the browser\n`, 'info'); } }, 1500);
+    return { name: `${baseName(state.root)} (php -S localhost:${port})`, config: { type: 'php', request: 'launch', server: { docRoot: `${state.root}${sep()}${p.web === '.' ? '' : p.web}`.replace(/[\\/]$/, ''), port }, cwd: state.root, php, stopOnEntry: !!opts.stopAtEntry } };
+  }
+  const file = state.active && /\.php$/i.test(state.active.path) ? state.active.path : `${state.root}${sep()}${c.command.replace(/^php\s+/, '').replace(/^"|"$/g, '')}`;
+  return { name: baseName(file), config: { type: 'php', request: 'launch', program: file, cwd: state.root, php, args: [], stopOnEntry: !!opts.stopAtEntry } };
+}
 TYPE_ALIASES.gdb = 'gdb';
+TYPE_ALIASES.java = 'java';
+TYPE_ALIASES.php = 'php';
+TYPE_ALIASES.rdbg = 'rdbg';
+TYPE_ALIASES.ruby = 'rdbg';
+TYPE_ALIASES.go = 'go';
 TYPE_ALIASES.cppdbg = 'gdb';
 TYPE_ALIASES.cppvsdbg = 'gdb';
 
@@ -334,6 +462,17 @@ parseErrors = function (text) { // eslint-disable-line no-func-assign
     // PHP: "PHP Parse error:  syntax error, unexpected ... in /x/a.php on line 3"
     let m = /^(?:PHP )?(Parse error|Fatal error|Warning|Deprecated):\s*(.+?) in (.+?\.php) on line (\d+)/.exec(line);
     if (m) { changed = natAddError(m[3], +m[4], 1, /error/i.test(m[1]) ? 'error' : 'warning', 'PHP', m[2]) || changed; continue; }
+    // Go: "./main.go:5:2: undefined: x"
+    m = /^(\S+?\.go):(\d+):(\d+): (.+)$/.exec(line);
+    if (m) { changed = natAddError(m[1].replace(/^\.[\\/]/, ''), +m[2], +m[3], 'error', 'go', m[4]) || changed; continue; }
+    // Ruby -wc: "a.rb:3: syntax error, unexpected ..." / "a.rb:5: warning: ..."
+    m = /^(?:ruby: )?(\S+?\.rb):(\d+): (?:(warning): )?(.+?)(?: \(SyntaxError\))?$/.exec(line);
+    if (m && !/^\s/.test(line)) { changed = natAddError(m[1], +m[2], 1, m[3] ? 'warning' : 'error', 'ruby', m[4]) || changed; continue; }
+    // Rust: "error[E0425]: cannot find value `x`" then " --> src/main.rs:3:13"
+    m = /^(error|warning)(?:\[(\w+)\])?: (.+)$/.exec(line);
+    if (m) { NAT.rustAt = { sev: m[1], code: m[2] || 'rustc', msg: m[3] }; continue; }
+    m = /^\s*--> (.+?\.rs):(\d+):(\d+)/.exec(line);
+    if (m && NAT.rustAt) { changed = natAddError(m[1], +m[2], +m[3], NAT.rustAt.sev, NAT.rustAt.code, NAT.rustAt.msg) || changed; NAT.rustAt = null; continue; }
     // Python (compileall / traceback): File "x.py", line 3 … SyntaxError: msg
     m = /^\s*File "(.+?\.py)", line (\d+)/.exec(line);
     if (m) { NAT.pyAt = { file: m[1], line: +m[2] }; continue; }
@@ -352,7 +491,8 @@ function natAddError(file, ln, col, sev, code, msg) {
 // ---------------- Check Language Tools ----------------
 async function natCheckTools() {
   const tools = [['gcc', 'gcc --version'], ['g++', 'g++ --version'], ['clang', 'clang --version'], ['cmake', 'cmake --version'], ['make', 'make --version'], ['gdb', 'gdb --version'],
-    ['javac', 'javac -version'], ['java', 'java -version'], ['mvn', 'mvn -v'], ['gradle', 'gradle --version'], ['php', 'php --version'], [natPython(), `${natPython()} --version`], ['nasm', 'nasm -v'], ['ml64', 'ml64 /?']];
+    ['javac', 'javac -version'], ['java', 'java -version'], ['mvn', 'mvn -v'], ['gradle', 'gradle --version'], ['php', 'php --version'], [natPython(), `${natPython()} --version`], ['nasm', 'nasm -v'], ['ml64', 'ml64 /?'],
+    ['jdb', 'jdb -version'], ['xdebug', 'php -r "echo extension_loaded(\'xdebug\') ? \'Xdebug \' . phpversion(\'xdebug\') : exit(1);"'], ['go', 'go version'], ['dlv', 'dlv version'], ['cargo', 'cargo --version'], ['rustc', 'rustc --version'], ['ruby', 'ruby --version'], ['rdbg', 'rdbg --version']];
   showPanel('output');
   log('Language tools on this computer:\n', 'info');
   const res = [];
@@ -379,6 +519,9 @@ const NAT_TEMPLATES = [
   { id: 'php', name: 'PHP Console App', desc: 'main.php run with the PHP CLI', lang: 'PHP', main: 'main.php', files: (n) => ({ 'main.php': `<?php\n\ndeclare(strict_types=1);\n\nfunction greet(string $name): string\n{\n    return "Hello from {$name}!";\n}\n\necho greet('${n}') . PHP_EOL;\n` }) },
   { id: 'phpweb', name: 'PHP Web Site', desc: 'public/index.php served by PHP\'s built-in server (Ctrl+F5 opens the browser)', lang: 'PHP', main: 'public/index.php', files: (n) => ({ 'public/index.php': `<?php\n$name = htmlspecialchars($_GET['name'] ?? 'world');\n?>\n<!DOCTYPE html>\n<html>\n<head><meta charset="utf-8"><title>${n}</title></head>\n<body>\n  <h1>Hello, <?= $name ?>!</h1>\n  <p>${n} — PHP <?= PHP_VERSION ?></p>\n</body>\n</html>\n` }) },
   { id: 'python', name: 'Python App', desc: 'main.py + requirements.txt; debug with debugpy', lang: 'Python', main: 'main.py', files: (n) => ({ 'main.py': `def main() -> None:\n    print("Hello from ${n}!")\n\n\nif __name__ == "__main__":\n    main()\n`, 'requirements.txt': '' }) },
+  { id: 'go', name: 'Go Console App', desc: 'go.mod + main.go built with go build; debug with Delve (or GDB)', lang: 'Go', main: 'main.go', files: (n) => ({ 'go.mod': `module ${n.toLowerCase()}\n\ngo 1.21\n`, 'main.go': `package main\n\nimport "fmt"\n\nfunc greet(name string) string {\n\treturn "Hello from " + name + "!"\n}\n\nfunc main() {\n\tfmt.Println(greet("${n}"))\n}\n` }) },
+  { id: 'rust', name: 'Rust Console App (Cargo)', desc: 'Cargo.toml + src/main.rs: cargo build / run; debug with GDB', lang: 'Rust', main: 'src/main.rs', files: (n) => ({ 'Cargo.toml': `[package]\nname = "${n.toLowerCase().replace(/-/g, '_')}"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\n`, 'src/main.rs': `fn greet(name: &str) -> String {\n    format!("Hello from {}!", name)\n}\n\nfn main() {\n    let message = greet("${n}");\n    println!("{}", message);\n}\n` }) },
+  { id: 'ruby', name: 'Ruby Script', desc: 'main.rb run with ruby; debug with rdbg (Ruby 3.1+)', lang: 'Ruby', main: 'main.rb', files: (n) => ({ 'main.rb': `def greet(name)\n  "Hello from #{name}!"\nend\n\nputs greet('${n}')\n` }) },
   { id: 'nasm', name: 'Assembly (NASM x64)', desc: 'main.asm assembled with NASM and linked with GCC (printf); debug with GDB', lang: 'Assembly', main: 'main.asm', files: (n, win) => ({ 'main.asm': win
     ? `; ${n}: x64 Windows (NASM), linked with gcc\n        global  main\n        extern  printf\n\n        section .data\nmsg:    db      "Hello from ${n} (assembly)!", 10, 0\n\n        section .text\nmain:\n        sub     rsp, 40             ; shadow space + alignment\n        lea     rcx, [rel msg]\n        call    printf\n        xor     eax, eax\n        add     rsp, 40\n        ret\n`
     : `; ${n}: x86-64 Linux (NASM), linked with gcc\n        global  main\n        extern  printf\n\n        section .data\nmsg:    db      "Hello from ${n} (assembly)!", 10, 0\n\n        section .text\nmain:\n        push    rbp                 ; align the stack\n        lea     rdi, [rel msg]\n        xor     eax, eax\n        call    printf\n        xor     eax, eax\n        pop     rbp\n        ret\n\n        section .note.GNU-stack noalloc noexec nowrite progbits\n` }) }
@@ -427,7 +570,7 @@ function natNewProject() {
     dlg.close();
     await openFolder(dir);
     await openFile(`${dir}${s}${tpl.main.replace(/\//g, s)}`);
-    log(`Created ${tpl.name} "${n}" in ${dir}. Build: Ctrl+Shift+B, run: Ctrl+F5${['c', 'cpp', 'cmake', 'nasm', 'python'].includes(tpl.id) ? ', debug: F5' : ''}.\n`, 'info');
+    log(`Created ${tpl.name} "${n}" in ${dir}. Build: Ctrl+Shift+B, run: Ctrl+F5, debug: F5${tpl.id === 'make' ? ' (with .nova/launch.json)' : ''}.\n`, 'info');
     status(`Created ${n} (${tpl.name})`);
   }
 }
