@@ -21,7 +21,7 @@ let editor = null;
 let monacoRef = null;
 
 const LANGS = { js:'javascript', mjs:'javascript', cjs:'javascript', jsx:'javascript', ts:'typescript', tsx:'typescript',
-  json:'json', html:'html', htm:'html', css:'css', scss:'scss', less:'less', md:'markdown', cs:'csharp', csx:'csharp',
+  json:'json', ipynb:'json', html:'html', htm:'html', css:'css', scss:'scss', less:'less', md:'markdown', cs:'csharp', csx:'csharp',
   csproj:'xml', fsproj:'xml', vbproj:'xml', props:'xml', targets:'xml', xml:'xml', xaml:'xml', config:'xml', resx:'xml', xlf:'xml', xliff:'xml', pubxml:'xml', publishsettings:'xml',
   py:'python', java:'java', kt:'kotlin', kts:'kotlin', gradle:'java', dart:'dart', c:'c', h:'cpp', cpp:'cpp', hpp:'cpp', go:'go', rs:'rust',
   php:'php', rb:'ruby', sql:'sql', sh:'shell', bash:'shell', zsh:'shell', lua:'lua', ps1:'powershell', bat:'bat', cmd:'bat', yml:'yaml', yaml:'yaml',

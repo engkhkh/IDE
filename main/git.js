@@ -78,6 +78,19 @@ module.exports = {
       return r.ok ? r.stdout : '';
     });
 
+    // the commits that changed a file (following renames), with its path in each commit — for the Timeline
+    ipcMain.handle('git:fileLog', async (_e, root, file, n = 100) => {
+      const rel = remote.isRemote(root) ? (file.startsWith(`${root}/`) ? file.slice(root.length + 1) : file) : toPosix(path.relative(root, path.resolve(root, file)));
+      const r = await git(root, ['log', '--follow', '--name-only', `-n${n}`, '--format=@@%H%x09%an%x09%at%x09%s', '--', rel]);
+      if (!r.ok) return [];
+      const out = [];
+      for (const block of r.stdout.split('@@').filter(Boolean)) {
+        const [head, ...rest] = block.split('\n');
+        const [hash, author, at, ...subj] = head.split('\t');
+        out.push({ hash, author, at: +at * 1000, subject: subj.join('\t'), path: rest.map((x) => x.trim()).filter(Boolean)[0] || rel });
+      }
+      return out;
+    });
     ipcMain.handle('git:stage', (_e, root, files) => git(root, ['add', '--', ...files]));
     ipcMain.handle('git:unstage', async (_e, root, files) => {
       const r = await git(root, ['restore', '--staged', '--', ...files]);

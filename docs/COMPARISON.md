@@ -128,6 +128,10 @@ Chat, Containers window, Database Explorer (SQLite) and Settings Sync.
 | AI commit message and AI review of the changes | ✅ **0.49** (Visual Studio: Copilot commit messages and Copilot review; here with any provider, local too) |
 | SSMS: Table Designer, Database Diagrams, Import Flat File, Generate Scripts, Results to Text, Template Browser | ✅ **0.50** (all SQL engines; SQLite table rebuild) |
 | SSMS: Query Store, SQL Server Agent jobs, Profiler / Extended Events, logins & permissions UI, schema compare | ❌ (planned; SQL Server ones need a SQL Server to test against) |
+| VS Code: Jupyter notebooks (.ipynb) | ✅ **0.51** (own Python kernel, rich outputs, nbformat 4.5) |
+| VS Code: Test Explorer for Jest / Vitest / pytest | ✅ **0.51** |
+| VS Code: Timeline view, Emmet | ✅ **0.51** |
+| VS Code: Dev Containers, WSL, the extension marketplace | ❌ (Dev Containers / WSL planned; VS Code extensions don't run in Nova) |
 | WSL launch profiles | ❌ |
 | Shared projects (.shproj) | ✅ **0.43** (New Shared Project, .projitems items, Shared Project Reference; not built itself) |
 | Connected Services, Class View, Property Manager (C++) | ❌ |

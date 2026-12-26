@@ -149,7 +149,35 @@ let nextRun = 1;
 
 function escapeFilter(s) { return s.replace(/[\\()&|=!~]/g, (c) => `\\${c}`); }
 
-async function run({ target, filters, debug, noBuild, cwd, coverage, root, owner }, send) {
+// Jest / Vitest / pytest ("<folder>/<kind>.tests"): their own command and report
+async function runOther({ target, tests, debug, owner }, send) {
+  const OT = require('./othertests');
+  const id = nextRun++;
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'nova-tests-'));
+  const p = OT.plan(target, tests || [], dir);
+  if (debug) send('tests:output', { id, text: 'Debugging is for .NET tests: running without the debugger.\n' });
+  const child = spawn(p.cmd, p.args, { cwd: p.root, env: { ...process.env, CI: '1', FORCE_COLOR: '0', NO_COLOR: '1' }, windowsHide: true, detached: process.platform !== 'win32', shell: process.platform === 'win32' && p.cmd === 'npx' });
+  const rec = { id, child, dir, attached: true, owner: owner || 0 };
+  runs.set(id, rec);
+  send('tests:output', { id, text: `> ${p.cmd} ${p.args.map((a) => (/\s|\||\(/.test(a) ? `"${a}"` : a)).join(' ')}\n` });
+  const onData = (d) => send('tests:output', { id, text: d.toString() });
+  child.stdout.on('data', onData);
+  child.stderr.on('data', onData);
+  child.on('error', (e) => send('tests:output', { id, text: `\n${e.message}\n` }));
+  child.on('close', async (code) => {
+    runs.delete(id);
+    const results = await OT.collect(p).catch(() => []);
+    fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
+    send('tests:done', { id, code, results, cancelled: !!rec.cancelled });
+  });
+  return { id };
+}
+
+async function run(opts, send) {
+  if (require('./othertests').kindOf(opts.target || '')) return runOther(opts, send);
+  return runDotnet(opts, send);
+}
+async function runDotnet({ target, filters, debug, noBuild, cwd, coverage, root, owner }, send) {
   const id = nextRun++;
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'nova-tests-'));
   const args = ['test', target, '--logger', 'trx', '--results-directory', dir];
@@ -224,6 +252,7 @@ module.exports = {
       return out;
     });
     ipcMain.handle('tests:scanText', (_e, text, file) => scanSource(text, file));
+    ipcMain.handle('tests:scanOther', (_e, root) => require('./othertests').scan(root).catch((e) => [{ error: e.message, tests: [] }]));
     ipcMain.handle('tests:run', (e, opts) => run({ ...opts, owner: e.sender.id }, send));
     ipcMain.handle('tests:cancel', (_e, id) => cancel(id));
   },

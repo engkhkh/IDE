@@ -1090,3 +1090,28 @@ body.theme-hc .tab.active { outline: 1px solid var(--accent); }
 .dbd-fk { fill: none; stroke: #2b5797; stroke-width: 1.5; } .dbd-fk-end { fill: #2b5797; }
 .dbd-prev-wrap { max-height: 180px; overflow: auto; } .dbd-prev { table-layout: auto; } .dbd-objlist { display: flex; flex-direction: column; max-height: 220px; overflow: auto; }
 .dbd-tplbox { display: flex; gap: 10px; } .dbd-tpls { width: 260px; flex: none; } .dbd-tplbox .dbd-sql { flex: 1; max-height: 340px; }
+
+/* Notebooks (Phase 51) */
+.nb-view { overflow: hidden; }
+.nb-bar b { margin-right: 6px; }
+.nb-scroll { flex: 1; min-height: 0; overflow: auto; padding: 8px 18px 40px 8px; }
+.nb-cell { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; column-gap: 6px; margin: 6px 0; padding: 4px 0; border: 1px solid transparent; border-left: 3px solid transparent; border-radius: 4px; }
+.nb-cell:hover { border-color: var(--border, #3c3c3c); }
+.nb-cell.nb-focus { border-color: var(--border, #3c3c3c); border-left-color: #0e639c; }
+.nb-cell.nb-running { border-left-color: #3fb950; }
+.nb-gutter { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 2px; }
+.nb-gutter .nb-run { width: 26px; height: 22px; padding: 0; }
+.nb-count { font: 11px var(--mono, Consolas, monospace); color: #8b949e; }
+.nb-body { min-width: 0; }
+.nb-editor { border: 1px solid var(--border, #3c3c3c); border-radius: 3px; min-height: 24px; overflow: hidden; }
+.nb-tools { display: flex; gap: 2px; align-items: flex-start; visibility: hidden; padding-right: 4px; }
+.nb-cell:hover .nb-tools, .nb-cell.nb-focus .nb-tools { visibility: visible; }
+.nb-tools button { padding: 0 5px; height: 22px; }
+.nb-outputs:empty { display: none; }
+.nb-outputs { padding: 4px 4px 0; }
+.nb-out { margin: 2px 0; white-space: pre-wrap; word-break: break-word; font: 12px/1.45 var(--mono, Consolas, monospace); max-height: 400px; overflow: auto; }
+.nb-stderr { color: #d29922; } .nb-error { color: #f85149; }
+.nb-img { display: block; max-width: 100%; margin: 4px 0; background: #fff; border-radius: 2px; }
+.nb-html { display: block; width: 100%; height: 40px; border: 0; background: transparent; }
+.nb-md { padding: 2px 8px; cursor: text; }
+.nb-markdown .nb-gutter .nb-count { padding-top: 6px; }

@@ -344,6 +344,25 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Notebooks, Jest / Vitest / pytest in Test Explorer, Timeline, Emmet (Phase 51)
+
+Gaps closed with VS Code:
+
+- **Jupyter notebooks (.ipynb)** — File ▸ New ▸ Jupyter Notebook, or open any .ipynb: code and Markdown cells, **▶** run
+  a cell, **Shift+Enter** run and go to the next (a new cell at the end), **Ctrl+Enter** run, **Alt+Enter** run and
+  insert; **Run All**, **Interrupt**, **Restart**, **Clear Outputs**, move / delete / change cell type. Outputs: printed
+  text, the value of the last line, errors with their traceback, HTML results (pandas tables), images and matplotlib
+  figures. Nova runs its own small Python kernel (the folder's `.venv` when there is one) — no Jupyter install
+  needed; `!command` lines run in the shell. Ctrl+S saves a standard nbformat 4.5 file with the outputs, so it opens
+  the same in Jupyter, VS Code or GitHub; **View JSON** shows the file.
+- **Test Explorer for JavaScript / TypeScript and Python** — **Jest** and **Vitest** (found in package.json; tests read
+  from `*.test.*` / `*.spec.*` files with their `describe` nesting) and **pytest** (`pytest --collect-only`; with
+  classes and parameters) appear next to .NET test projects: run all, a file, a group or one test; pass / fail /
+  skip, duration, the failure message and stack, the source line. Saving a test file finds new tests.
+- **Timeline** (bottom panel, View ▸ Timeline) — the active file's Git commits (following renames) and its Local
+  History saves on one list; click to compare that version with the file, **Restore** it.
+- **Emmet** in HTML, PHP, Razor, XML, CSS, SCSS and Less: type `ul>li.item*3` and press Tab (setting `emmet`).
+
 ## SQL Server Management Studio tools for every SQL database (Phase 50)
 
 In the Database Explorer (🛠 ▾ menu, a table's context menu, or Tools ▸ Database Tools), for PostgreSQL, SQL Server,

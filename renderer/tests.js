@@ -19,10 +19,18 @@ const projectOfFile = (file) => TX.projects.slice().sort((a, b) => b.length - a.
 
 async function discover() {
   TX.projects = testProjects();
-  if (!TX.projects.length) { TX.tests = []; render(); return; }
-  const byProject = await api.tests.scan(TX.projects);
+  // Jest / Vitest / pytest in the folder: "projects" <folder>/<kind>.tests
+  const other = state.root && !(typeof isRemotePath === 'function' && isRemotePath(state.root)) ? await api.tests.scanOther(state.root).catch(() => []) : [];
+  if (!TX.projects.length && !other.length) { TX.tests = []; render(); return; }
+  const byProject = TX.projects.length ? await api.tests.scan(TX.projects) : {};
   TX.tests = [];
   for (const [project, list] of Object.entries(byProject)) for (const t of list) TX.tests.push({ ...t, project, key: `${project}|${t.fqn}` });
+  for (const g of other) {
+    if (!g.project) continue;
+    TX.projects.push(g.project);
+    if (g.error) log(`${g.kind}: ${g.error}\n`, 'stderr');
+    for (const t of g.tests) TX.tests.push({ ...t, project: g.project, key: `${g.project}|${t.fqn}` });
+  }
   // first time: expand projects and classes so tests are visible
   for (const t of TX.tests) if (!TX.expanded.has(`seen:${t.project}`)) { TX.expanded.add(`p:${t.project}`); TX.expanded.add(`n:${t.project}|${t.namespace}`); TX.expanded.add(`c:${t.project}|${t.className}`); }
   for (const p of TX.projects) TX.expanded.add(`seen:${p}`);
@@ -283,7 +291,7 @@ async function nextInQueue() {
   TX.currentJob = job;
   TX.early = [];   // messages that arrive before we know the run id
   TX.starting = true;
-  const r = await api.tests.run({ target: job.project, filters: job.filters, debug: job.debug, coverage: job.coverage, root: state.root, cwd: dirName(job.project) });
+  const r = await api.tests.run({ target: job.project, filters: job.filters, tests: job.filters.length ? job.tests.map((t) => t.fqn) : [], debug: job.debug, coverage: job.coverage, root: state.root, cwd: dirName(job.project) });
   TX.runId = r.id;
   TX.starting = false;
   renderSummary();
@@ -428,7 +436,9 @@ Object.assign(commands, {
 });
 
 // ---------------- refresh triggers ----------------
-bus.on('folder', () => { TX.results.clear(); TX.selected = null; TX.tests = []; render(); });
+bus.on('folder', () => { TX.results.clear(); TX.selected = null; TX.tests = []; render(); setTimeout(() => { if (!(window.SOL && SOL.model)) discover(); }, 800); });
+// a saved JS / TS / Python test file: find its tests again
+bus.on('saved', (p) => { const f = typeof p === 'string' ? p : p && p.path; if (f && /(\.(test|spec)\.(m?[jt]sx?|cjs)|(^|[\\/])(test_[^\\/]*|[^\\/]*_test)\.py)$/.test(f)) scheduleDiscover(); });
 bus.on('solution', () => discover());
 bus.on('saved', (tab) => { if (/\.cs$/i.test(tab.path) && projectOfFile(tab.path)) scheduleDiscover(); });
 api.on('fs:changed', ({ paths }) => { if (paths.some((p) => /\.(cs|csproj)$/i.test(p))) scheduleDiscover(); });

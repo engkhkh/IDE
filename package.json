@@ -1,6 +1,6 @@
 {
   "name": "nova-ide",
-  "version": "0.50.0",
+  "version": "0.51.0",
   "description": "Nova IDE - a Visual Studio style IDE for .NET, built with Electron and Monaco",
   "main": "main.js",
   "scripts": {
@@ -25,6 +25,7 @@
     "@xterm/xterm": "6.0.0",
     "dictionary-en": "^4.0.0",
     "electron-updater": "6.8.11",
+    "emmet-monaco-es": "^5.7.0",
     "ioredis": "^6.2.0",
     "monaco-editor": "0.52.2",
     "monaco-vim": "^0.4.4",

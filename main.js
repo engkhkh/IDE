@@ -123,6 +123,7 @@ const MENU = [
       { label: 'Project...', key: 'Ctrl+Shift+N', cmd: 'newProject' },
       { label: 'Project in Another Language (C, C++, Java, PHP, Python, Assembly)...', cmd: 'newLanguageProject' },
       { label: 'Android Project (Kotlin, Java, Jetpack Compose)...', cmd: 'newAndroidProject' },
+      { label: 'Jupyter Notebook (.ipynb)', cmd: 'newNotebook' },
       { label: 'File...', key: 'Ctrl+N', cmd: 'newFile' }
     ] },
     { label: 'Open Project/Solution...', cmd: 'openSolution' },
@@ -202,6 +203,7 @@ const MENU = [
     { label: 'Database Explorer (SQL Server, PostgreSQL, MySQL, Oracle, SQLite, MongoDB, Redis)', cmd: 'showDatabase' },
     { label: 'New Database Query', cmd: 'newDbQuery' },
     { label: 'Local History (active file)', cmd: 'showLocalHistory' },
+    { label: 'Timeline (active file: Git commits and Local History)', cmd: 'showTimeline' },
     { label: 'EF Core Migrations', cmd: 'showEfCore' },
     { label: 'AI Chat', key: 'Ctrl+Alt+Shift+I', cmd: 'aiChat' },
     { label: 'Markdown Preview', key: 'Ctrl+Shift+V', cmd: 'markdownPreview', editor: true },
@@ -727,7 +729,7 @@ const services = [
   require('./main/httpclient'), require('./main/spellcheck'), require('./main/endpoints'),
   require('./main/ai'), require('./main/containers'), require('./main/database'), require('./main/settingssync'),
   require('./main/localhistory'), require('./main/trust'), require('./main/mcp'), require('./main/projectfiles'),
-  require('./main/themes'), require('./main/dotnettools'), require('./main/nodeheap'), require('./main/mcpclient'), require('./main/azuredeploy'), require('./main/containerdebug'), require('./main/compose'), require('./main/containerpublish'), require('./main/android'), require('./main/aiclis')
+  require('./main/themes'), require('./main/dotnettools'), require('./main/nodeheap'), require('./main/mcpclient'), require('./main/azuredeploy'), require('./main/containerdebug'), require('./main/compose'), require('./main/containerpublish'), require('./main/android'), require('./main/aiclis'), require('./main/notebook')
 ];
 for (const s of services) s.register({ ipcMain: ipc, send, broadcast, ownerId, app, SKIP_DIRS, procPid: (id) => { const p = procs.get(id); return p ? p.child.pid : null; } });
 
