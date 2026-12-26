@@ -340,7 +340,10 @@ const MENU = [
     { label: 'Check Language Tools (compilers, JDK, PHP, Python, NASM, GDB, Android SDK)', cmd: 'checkLanguageTools' },
     { label: 'Android', submenu: [
       { label: 'Device Manager', cmd: 'androidDeviceManager' }, { label: 'Logcat', cmd: 'androidLogcat' }, { label: 'SDK Manager', cmd: 'androidSdkManager' }, '-',
-      { label: 'Sync Project with Gradle Files', cmd: 'androidSync' }, { label: 'Generate Signed Bundle / APK...', cmd: 'androidSignedBuild' }, { label: 'Analyze APK...', cmd: 'androidAnalyzeApk' }
+      { label: 'Sync Project with Gradle Files', cmd: 'androidSync' }, { label: 'Generate Signed Bundle / APK...', cmd: 'androidSignedBuild' }, { label: 'Analyze APK...', cmd: 'androidAnalyzeApk' }, '-',
+      { label: 'Gradle', cmd: 'androidGradle' }, { label: 'Translations Editor', cmd: 'androidTranslations' }, { label: 'Layout Preview (Design)', cmd: 'androidLayoutPreview' },
+      { label: 'Device Explorer', cmd: 'androidDeviceExplorer' }, { label: 'App Inspection: Database Inspector', cmd: 'androidDatabaseInspector' }, '-',
+      { label: 'Inspect Code (quick Lint checks)', cmd: 'androidInspectCode' }, { label: 'Run Lint (Gradle)', cmd: 'androidRunLint' }
     ] },
     { label: 'New Terminal', key: 'Ctrl+Shift+`', cmd: 'newTerminal' },
     { label: 'Split Terminal', key: 'Ctrl+Shift+5', cmd: 'splitTerminal' },
@@ -730,7 +733,7 @@ const services = [
   require('./main/httpclient'), require('./main/spellcheck'), require('./main/endpoints'),
   require('./main/ai'), require('./main/containers'), require('./main/database'), require('./main/settingssync'),
   require('./main/localhistory'), require('./main/trust'), require('./main/mcp'), require('./main/projectfiles'),
-  require('./main/themes'), require('./main/dotnettools'), require('./main/nodeheap'), require('./main/mcpclient'), require('./main/azuredeploy'), require('./main/containerdebug'), require('./main/compose'), require('./main/containerpublish'), require('./main/android'), require('./main/aiclis'), require('./main/notebook'), require('./main/agentmgr')
+  require('./main/themes'), require('./main/dotnettools'), require('./main/nodeheap'), require('./main/mcpclient'), require('./main/azuredeploy'), require('./main/containerdebug'), require('./main/compose'), require('./main/containerpublish'), require('./main/android'), require('./main/aiclis'), require('./main/notebook'), require('./main/agentmgr'), require('./main/androidtools')
 ];
 for (const s of services) s.register({ ipcMain: ipc, send, broadcast, ownerId, app, SKIP_DIRS, procPid: (id) => { const p = procs.get(id); return p ? p.child.pid : null; } });
 

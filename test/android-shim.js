@@ -68,8 +68,64 @@ if (a[0] === 'logcat') {
   process.on('SIGTERM', () => { clearInterval(t); process.exit(0); });
   return;
 }
+// the device's files (Phase 53): <sdk>/devicefs, /data/data/<pkg> readable only through run-as
+const FS = path.join(SDK, 'devicefs');
+if (!fs.existsSync(FS)) {
+  for (const d of ['sdcard/Download', 'sdcard/DCIM/Camera', 'sdcard/Music', 'data/local/tmp', 'system/etc', 'data/data/com.example.app/databases', 'data/data/com.example.app/shared_prefs', 'data/data/com.example.app/files']) fs.mkdirSync(path.join(FS, d), { recursive: true });
+  fs.writeFileSync(path.join(FS, 'sdcard/Download/notes.txt'), 'hello from the device\n');
+  fs.writeFileSync(path.join(FS, 'system/etc/hosts'), '127.0.0.1 localhost\n');
+  fs.writeFileSync(path.join(FS, 'data/data/com.example.app/shared_prefs/settings.xml'), '<map><boolean name="dark" value="true" /></map>\n');
+}
+const words = (str) => { const out = []; let cur = null; for (let i = 0; i < str.length; i++) { const c = str[i]; if (c === "'") { const j = str.indexOf("'", i + 1); cur = (cur || '') + str.slice(i + 1, j); i = j; } else if (/\s/.test(c)) { if (cur != null) out.push(cur); cur = null; } else cur = (cur || '') + c; } if (cur != null) out.push(cur); return out; };
+const appDir = (p) => (/^\/data\/data\/([\w.]+)/.exec(p) || [])[1];
+const local = (p, asApp) => { if (asApp && !p.startsWith('/')) p = '/data/data/' + asApp + '/' + p; return { file: path.join(FS, ...p.split('/').filter(Boolean)), p }; };
+const allowed = (p, asApp) => { const app = appDir(p); return !app || app === asApp || p.replace(/\/$/, '') === '/data/data'; };
+const pad2 = (n) => String(n).padStart(2, '0');
+const lsLine = (f, name) => { const st = fs.statSync(f); const d = st.mtime; return (st.isDirectory() ? 'drwxrwx--x' : '-rw-rw----') + ' 2 u0_a190 u0_a190 ' + String(st.isDirectory() ? 4096 : st.size).padStart(8) + ' ' + d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ' ' + name; };
+function fsCmd(w, asApp) {
+  const [cmd, ...args] = w;
+  const paths = args.filter((x) => !x.startsWith('-'));
+  for (const p of paths) { const q = asApp && !p.startsWith('/') ? '/data/data/' + asApp + '/' + p : p; if (!allowed(q, asApp)) { console.log(cmd + ': ' + p + ': Permission denied'); process.exit(1); } }
+  if (cmd === 'ls') {
+    const { file, p } = local(paths[0] || '/', asApp);
+    if (!fs.existsSync(file)) { console.log('ls: ' + p + ': No such file or directory'); process.exit(1); }
+    const names = fs.statSync(file).isDirectory() ? fs.readdirSync(file) : [path.basename(file)];
+    console.log('total ' + names.length);
+    if (fs.statSync(file).isDirectory()) { console.log(lsLine(file, '.')); console.log(lsLine(path.dirname(file), '..')); }
+    for (const n of names) console.log(lsLine(fs.statSync(file).isDirectory() ? path.join(file, n) : file, n));
+    process.exit(0);
+  }
+  if (cmd === 'mkdir') { fs.mkdirSync(local(paths[0], asApp).file, { recursive: true }); process.exit(0); }
+  if (cmd === 'rm') { for (const p of paths) { const { file } = local(p, asApp); if (!fs.existsSync(file) && !args.includes('-f') && !args.includes('-rf')) { console.log('rm: ' + p + ': No such file or directory'); process.exit(1); } fs.rmSync(file, { recursive: true, force: true }); } process.exit(0); }
+  if (cmd === 'cp') { const src = local(paths[0], asApp).file, dst = local(paths[1], asApp).file; if (!fs.existsSync(src)) { console.log('cp: ' + paths[0] + ': No such file or directory'); process.exit(1); } fs.copyFileSync(src, fs.existsSync(dst) && fs.statSync(dst).isDirectory() ? path.join(dst, path.basename(src)) : dst); process.exit(0); }
+  if (cmd === 'cat') { const { file } = local(paths[0], asApp); if (!fs.existsSync(file)) { process.stdout.write('cat: ' + paths[0] + ': No such file or directory\n'); process.exit(1); } process.stdout.write(fs.readFileSync(file)); return true; }
+  return false;
+}
+if (a[0] === 'pull') {
+  const { file, p } = local(a[1]);
+  if (!allowed(p) || !fs.existsSync(file)) { console.error('adb: error: failed to stat remote object \'' + p + '\': ' + (allowed(p) ? 'No such file or directory' : 'Permission denied')); process.exit(1); }
+  fs.mkdirSync(path.dirname(a[2]), { recursive: true }); fs.copyFileSync(file, a[2]);
+  console.log(p + ': 1 file pulled. 0.1 MB/s'); process.exit(0);
+}
+if (a[0] === 'push') {
+  const { file, p } = local(a[2]);
+  if (!allowed(p)) { console.error('adb: error: failed to copy \'' + a[1] + '\' to \'' + p + '\': remote couldn\'t create file: Permission denied'); process.exit(1); }
+  fs.mkdirSync(path.dirname(file), { recursive: true }); fs.copyFileSync(a[1], file);
+  console.log(a[1] + ': 1 file pushed. 0.1 MB/s'); process.exit(0);
+}
+if (a[0] === 'exec-out') {
+  const w = words(a.slice(1).join(' '));
+  if (w[0] === 'run-as') { if (!s.installed[w[1]]) { process.stdout.write('run-as: unknown package: ' + w[1] + '\n'); process.exit(1); } if (fsCmd(w.slice(2), w[1])) return; }
+  else if (fsCmd(w, null)) return;
+  process.exit(1);
+}
 if (a[0] === 'shell') {
   const cmd = a.slice(1).join(' ');
+  {
+    const w = words(cmd);
+    if (w[0] === 'run-as') { if (!s.installed[w[1]]) { console.log('run-as: unknown package: ' + w[1]); process.exit(1); } fsCmd(w.slice(2), w[1]); }
+    else if (['ls', 'mkdir', 'rm', 'cp', 'cat'].includes(w[0])) fsCmd(w, null);
+  }
   if (/getprop/.test(cmd)) { console.log(dev.api + '\n' + dev.release + '\n' + (dev.avd || '')); process.exit(0); }
   let m = /^pidof (\S+)/.exec(cmd);
   if (m) { const app = (s.apps || {})[m[1]]; if (app && alive(app.pid)) { console.log(app.pid); process.exit(0); } process.exit(1); }
@@ -194,6 +250,65 @@ for t in "$@"; do
   case "$t" in
     -P*|--*) ;;
     clean) echo "> Task :app:clean"; rm -rf "$(dirname "$0")/app/build" ;;
+    tasks) cat <<'TASKS'
+
+------------------------------------------------------------
+Tasks runnable from root project 'MyApplication'
+------------------------------------------------------------
+
+Android tasks
+-------------
+app:androidDependencies - Displays the Android dependencies of the project.
+app:signingReport - Displays the signing info for the base and test modules
+app:sourceSets - Prints out all the source sets defined in this project.
+
+Build tasks
+-----------
+assemble - Assemble main outputs for all the variants.
+app:assemble - Assemble main outputs for all the variants.
+app:assembleDebug - Assembles main output for variant debug
+app:assembleRelease - Assembles main output for variant release
+app:bundleDebug - Assemble bundles for variant debug
+build - Assembles and tests this project.
+app:build - Assembles and tests this project.
+clean - Deletes the build directory.
+app:clean - Deletes the build directory.
+
+Help tasks
+----------
+app:dependencies - Displays all dependencies declared in project ':app'.
+tasks - Displays the tasks runnable from root project 'MyApplication' (some of the displayed tasks may belong to subprojects).
+
+Verification tasks
+------------------
+app:lint - Runs lint on the default variant.
+app:lintDebug - Print text output from the corresponding lint report task
+app:testDebugUnitTest - Run unit tests for the debug build.
+
+Rules
+-----
+Pattern: clean<TaskName>: Cleans the output files of a task.
+
+To see more detail about a task, run gradlew help --task <task>
+TASKS
+    ;;
+    :app:lint*)
+      v=$(echo "$t" | sed 's/^:app:lint//' | tr 'A-Z' 'a-z'); [ -z "$v" ] && v=debug
+      R="$(dirname "$0")/app/build/reports"; mkdir -p "$R"
+      cat > "$R/lint-results-$v.xml" <<LINT
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 8.7.3">
+    <issue id="ObsoleteSdkInt" severity="Warning" message="Unnecessary; SDK_INT is always &gt;= 24" category="Performance" priority="6" summary="Obsolete SDK_INT Version Check">
+        <location file="src/main/java/com/example/app/MainActivity.java" line="5" column="9"/>
+    </issue>
+    <issue id="MissingPermission" severity="Error" message="Missing permissions required by LocationManager.requestLocationUpdates" category="Correctness" priority="9" summary="Missing Permissions">
+        <location file="$(cd "$(dirname "$0")" && pwd)/app/src/main/java/com/example/app/MainActivity.java" line="11" column="13"/>
+    </issue>
+</issues>
+LINT
+      echo "<html><body>lint</body></html>" > "$R/lint-results-$v.html"
+      echo "> Task $t"
+      echo "Lint found 1 error, 1 warning" ;;
     :app:assemble*|:app:bundle*)
       v=$(echo "$t" | sed 's/^:app:assemble//; s/^:app:bundle//' | tr 'A-Z' 'a-z')
       if grep -q BROKEN "$SRC"; then
@@ -206,6 +321,7 @@ for t in "$@"; do
       cp "$(dirname "$0")/.prebuilt/app.apk" "$(dirname "$0")/app/build/outputs/apk/$v/app-$v.apk"
       case "$t" in :app:bundle*) cp "$(dirname "$0")/.prebuilt/app.apk" "$(dirname "$0")/app/build/outputs/bundle/$v/app-$v.aab" ;; esac
       echo "> Task $t" ;;
+    :app:*) echo "> Task $t" ;;
   esac
 done
 echo "BUILD SUCCESSFUL in 1s"

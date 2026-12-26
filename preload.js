@@ -147,6 +147,7 @@ contextBridge.exposeInMainWorld('ide', {
   notebook: { start: invoke('notebook:start'), exec: invoke('notebook:exec'), interrupt: invoke('notebook:interrupt'), stop: invoke('notebook:stop') },
   aiclis: { detect: invoke('aiclis:detect'), launch: invoke('aiclis:launch'), connect: invoke('aiclis:connect'), openIn: invoke('aiclis:openIn') },
   android: { sdk: invoke('android:sdk'), project: invoke('android:project'), devices: invoke('android:devices'), avds: invoke('android:avds'), startAvd: invoke('android:startAvd'), createAvd: invoke('android:createAvd'), apks: invoke('android:apks'), analyze: invoke('android:analyze'), createKeystore: invoke('android:createKeystore'), wrapper: invoke('android:wrapper'), adb: invoke('android:adb'), logcat: invoke('android:logcat') },
+  andt: { tasks: invoke('andt:tasks'), lintReport: invoke('andt:lintReport'), quickLint: invoke('andt:quickLint'), strings: invoke('andt:strings'), setString: invoke('andt:setString'), removeKey: invoke('andt:removeKey'), addLocale: invoke('andt:addLocale'), resources: invoke('andt:resources'), ls: invoke('andt:ls'), pull: invoke('andt:pull'), push: invoke('andt:push'), shell: invoke('andt:shell'), appDatabases: invoke('andt:appDatabases'), pullDb: invoke('andt:pullDb'), pushDb: invoke('andt:pushDb') },
   msbuild: invoke('msbuild:evaluate'),
   themes: { search: invoke('themes:search'), install: invoke('themes:install'), list: invoke('themes:list'), remove: invoke('themes:remove') },
   ilspy: { types: invoke('ilspy:types'), decompile: invoke('ilspy:decompile') },

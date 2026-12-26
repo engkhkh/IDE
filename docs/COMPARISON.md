@@ -119,7 +119,9 @@ Chat, Containers window, Database Explorer (SQLite) and Settings Sync.
 | SQL Server Management Studio–like Database Explorer: SQL Server, PostgreSQL, MySQL / MariaDB, Oracle, SQLite, MongoDB, Redis | ✅ **0.46** (Databases / Tables / Views / Programmability, Script as, result tabs + Messages, CSV / JSON, query windows, editable rows) |
 | Android projects like Android Studio: Gradle build variants, devices / emulators, install and run, Logcat | ✅ **0.47** (Kotlin, Java, Compose; Device Manager, SDK Manager, APK Analyzer, signed bundle / APK, New Android Project) |
 | Debugging Android apps on a device or emulator | ✅ **0.47** (JDWP through adb forward, Nova's jdb adapter; Java and Kotlin sources) |
-| Android layout editor, Compose preview, Android profilers | ❌ |
+| Android Studio: Gradle tool window, Lint, Translations Editor, Device Explorer, Database Inspector | ✅ **0.53** (tasks by module and group, recent, Execute Gradle Task; Inspect Code without a build + the Gradle lint report; WAL-aware database copies pushed back) |
+| Android layout preview (XML layouts beside the editor, click to go to the tag, light / dark, devices) | ✅ **0.53** (a preview drawn by Nova: common views and Material components, resources, include, tools:listitem; not Android's own renderer) |
+| Android drag-and-drop layout editor, Compose preview, Android profilers | ❌ |
 | AI with local models (Ollama, LM Studio, llama.cpp, Jan, vLLM) and Gemini, OpenRouter, Mistral, DeepSeek, Groq, xAI | ✅ **0.48** (Visual Studio: Copilot with its own model list; local models through Copilot's BYOK) |
 | Command-line coding agents in the IDE: Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode, Aider | ✅ **0.48** (terminal, local models, MCP configuration written for each, Send to AI Agent; Open in Antigravity / Cursor / Windsurf) |
 | PostgreSQL execution plans, activity monitor, dashboard, backup / restore | ✅ **0.48** (EXPLAIN [ANALYZE] tree with hints; cancel / kill sessions; VACUUM, extensions; pg_dump / pg_restore) |

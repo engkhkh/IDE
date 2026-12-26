@@ -344,6 +344,33 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Android Studio tool windows: Gradle, Lint, Translations Editor, layout preview, Device Explorer, Database Inspector (Phase 53)
+
+Tools ▸ Android, for a Gradle Android project:
+
+- **Gradle** (a tab beside Solution Explorer): every task of every module, by group (android, build, help,
+  verification...), from `gradlew tasks --all` (cached; ⟳ reloads). Double-click runs a task in the Output window;
+  **Recent Tasks**, **Search tasks**, and **Execute Gradle Task** (type `:app:dependencies`, Enter).
+- **Inspect Code** (quick Lint checks, no build): HardcodedText, ContentDescription, MissingTranslation,
+  ExtraTranslation, UnusedResources, SetTextI18n — into the Error List. **Run Lint** runs `gradlew :app:lint<Variant>`
+  and reads its XML report into the Error List (the HTML report's path is in the Output window).
+- **Translations Editor**: every `strings.xml` (values, values-fr, values-pt-rBR, values-b+sr+Latn) side by side —
+  missing translations marked, type a translation and it is written (with Android's escaping: `\'`, `\n`, `&amp;`),
+  **Add Key**, **Add Locale**, **Untranslatable** (`translatable="false"`), **Show only keys needing translations**,
+  **Remove Key** (from every locale). An open strings.xml tab follows.
+- **Layout preview**: opening `res/layout/*.xml` shows a **Design** pane beside the editor, redrawn as you type —
+  LinearLayout, FrameLayout, ConstraintLayout / RelativeLayout (parent constraints, a column for sibling ones),
+  ScrollView, CardView, TextInputLayout and the common views and Material components; `@string`, `@color` (values-night
+  in dark), `@dimen`, `?attr/colorPrimary`, `tools:text`, `tools:visibility`, `<include>`, `tools:listitem` /
+  `tools:itemCount`. **Click a view to select its tag**; the cursor in a tag highlights its view. A broken tag shows
+  the problem and keeps the last render. Light / dark, Pixel 8 / small phone / foldable / tablet, zoom. (Nova draws
+  the preview itself; it is close, not Android's own renderer.)
+- **Device Explorer**: the device's files — open (a copy in the editor), **Save As** (adb pull), **Upload** (adb push),
+  **New Folder**, **Delete**; **App data** opens `/data/data/<your app>` through `run-as` (debuggable builds).
+- **App Inspection ▸ Database Inspector**: your app's SQLite databases on the device — **Open** copies one (its
+  write-ahead log merged in) into the Database Explorer, where you query and edit it; **Push to device** writes it
+  back (stop the app first).
+
 ## Agent Manager: parallel AI agents in git worktrees, like Antigravity (Phase 52)
 
 Tools ▸ AI ▸ **Agent Manager** (Ctrl+Alt+M) — hand tasks to AI agents (any AI provider, local models included) and
@@ -500,7 +527,7 @@ Nova opens **Gradle Android projects** (Kotlin, Java, Jetpack Compose) — `sett
   package name and minimum SDK; the Gradle wrapper is added when Gradle is installed.
 
 Needed on the computer: the Android SDK (install **Android Studio** once, or the command-line tools) and a JDK 17+.
-Not in Nova: the layout editor / Compose preview, the profilers and the emulator itself (Nova starts Google's).
+Not in Nova: the drag-and-drop layout editor and Compose preview (Nova has an XML layout preview, Phase 53), the profilers and the emulator itself (Nova starts Google's).
 
 ## Database Explorer like SQL Server Management Studio: SQL and NoSQL, Oracle (Phase 46)
 

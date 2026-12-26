@@ -277,7 +277,7 @@ async function createKeystore({ file, password, alias, keyPassword, dname, valid
 }
 
 module.exports = {
-  sdkCandidates, sdkInfo, parseDevices, parseModules, parseModule, launcherActivity, parseLogcat, analyzeApk, apkEntries,
+  run, studioJdk, projectInfo, sdkCandidates, sdkInfo, parseDevices, parseModules, parseModule, launcherActivity, parseLogcat, analyzeApk, apkEntries,
   register({ ipcMain, send, app }) {
     let settingsMod = null;
     const settings = async () => { try { settingsMod = settingsMod || require('./settings'); return await settingsMod.read(); } catch { return {}; } };
