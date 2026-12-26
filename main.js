@@ -345,6 +345,10 @@ const MENU = [
     '-',
     { label: 'Send HTTP Request (.http file)', key: 'Ctrl+Alt+S', cmd: 'httpSendRequest', editor: true },
     { label: 'Execute SQL (.sql file)', key: 'Ctrl+Shift+E', cmd: 'executeSql', editor: true },
+    { label: 'Database Tools', submenu: [
+      { label: 'New Table (Table Designer)...', cmd: 'dbNewTable' }, { label: 'Database Diagram', cmd: 'dbDiagram' }, { label: 'Import Flat File (CSV)...', cmd: 'dbImportFlatFile' },
+      { label: 'Generate Scripts...', cmd: 'dbGenerateScripts' }, { label: 'Template Browser...', cmd: 'dbTemplates' }, { label: 'Results to Text', cmd: 'dbResultsToText' }
+    ] },
     { label: 'PostgreSQL', submenu: [
       { label: 'Display Estimated Execution Plan (.sql file)', cmd: 'pgExplain' }, { label: 'Actual Execution Plan (EXPLAIN ANALYZE, rolled back)', cmd: 'pgExplainAnalyze' }, '-',
       { label: 'Dashboard', cmd: 'pgDashboard' }, { label: 'Activity Monitor', cmd: 'pgActivityMonitor' }, { label: 'Back Up...', cmd: 'pgBackup' }, { label: 'Restore...', cmd: 'pgRestore' }

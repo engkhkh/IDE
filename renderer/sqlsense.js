@@ -16,7 +16,7 @@ const SQS_FUNCS = { common: ['COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'COALESCE', 'N
 // the connection of an editor: a New Query window's own, else the Database Explorer's current one
 function sqsConn(model) {
   const p = model && lspPathOf(model.uri);
-  return (p && DBX.queryConns && DBX.queryConns.get(p)) || DBX.current || null;
+  return (p && DBX.queryConns && (DBX.queryConns.get(normPathKey(p)) || DBX.queryConns.get(p))) || DBX.current || null;
 }
 async function sqsSchema(conn) {
   if (!conn) return null;

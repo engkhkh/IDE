@@ -1080,3 +1080,13 @@ body.theme-hc .tab.active { outline: 1px solid var(--accent); }
 
 .dlg-box.pgt-dlg { width: min(1200px, 96vw); } .pgt-dlg .var-table { table-layout: auto; } .pgt-dlg td.pgt-acts { overflow: visible; }
 .pgt-dlg .pgt-sessions td.pgt-q { max-width: 380px; }
+
+/* SSMS tools (Phase 50) */
+.dlg-box.dbd-dlg { width: min(1100px, 96vw); } .dbd-grid { width: 100%; table-layout: auto; } .dbd-grid td { overflow: visible; padding: 2px 4px; }
+.dbd-grid .dlg-input { width: 100%; box-sizing: border-box; } .dbd-sql { max-height: 180px; overflow: auto; font-size: 12px; background: rgba(127,127,127,.08); padding: 6px; white-space: pre-wrap; }
+.dlg-box.dbd-diagram-dlg { width: 96vw; } .dbd-canvas { overflow: auto; max-height: 70vh; border: 1px solid var(--border, #444); background: #fafafa; }
+.dbd-svg { display: block; } .dbd-box { fill: #fff; stroke: #8a8a8a; } .dbd-head { fill: #2b5797; } .dbd-title { fill: #fff; font: bold 12px sans-serif; pointer-events: none; }
+.dbd-table { cursor: move; } .dbd-col { font: 12px sans-serif; fill: #222; } .dbd-col.pk { font-weight: bold; } .dbd-type { font: 11px sans-serif; fill: #777; }
+.dbd-fk { fill: none; stroke: #2b5797; stroke-width: 1.5; } .dbd-fk-end { fill: #2b5797; }
+.dbd-prev-wrap { max-height: 180px; overflow: auto; } .dbd-prev { table-layout: auto; } .dbd-objlist { display: flex; flex-direction: column; max-height: 220px; overflow: auto; }
+.dbd-tplbox { display: flex; gap: 10px; } .dbd-tpls { width: 260px; flex: none; } .dbd-tplbox .dbd-sql { flex: 1; max-height: 340px; }

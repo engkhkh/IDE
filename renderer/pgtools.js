@@ -7,7 +7,7 @@
 const PGT = { plan: null, actTimer: null };
 const pgtConn = () => {
   const a = state.active;
-  const c = a && DBX.queryConns && DBX.queryConns.get(a.path);
+  const c = a && DBX.queryConns && (DBX.queryConns.get(normPathKey(a.path)) || DBX.queryConns.get(a.path));
   return c || DBX.current;
 };
 const pgtIsPg = (c = DBX.current) => !!c && dbxIsServer(c) && dbxKind(c) === 'postgres';

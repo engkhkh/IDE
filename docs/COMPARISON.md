@@ -126,6 +126,8 @@ Chat, Containers window, Database Explorer (SQLite) and Settings Sync.
 | IntelliSense for PHP, shell, YAML, Dockerfile, Ruby, Java, Kotlin, Lua | ✅ **0.49** (language servers; npm / gem ones installed from the status bar) |
 | SQL IntelliSense from the connected database (tables, alias columns, hovers, unknown tables) | ✅ **0.49** (SSMS / Azure Data Studio have it) |
 | AI commit message and AI review of the changes | ✅ **0.49** (Visual Studio: Copilot commit messages and Copilot review; here with any provider, local too) |
+| SSMS: Table Designer, Database Diagrams, Import Flat File, Generate Scripts, Results to Text, Template Browser | ✅ **0.50** (all SQL engines; SQLite table rebuild) |
+| SSMS: Query Store, SQL Server Agent jobs, Profiler / Extended Events, logins & permissions UI, schema compare | ❌ (planned; SQL Server ones need a SQL Server to test against) |
 | WSL launch profiles | ❌ |
 | Shared projects (.shproj) | ✅ **0.43** (New Shared Project, .projitems items, Shared Project Reference; not built itself) |
 | Connected Services, Class View, Property Manager (C++) | ❌ |

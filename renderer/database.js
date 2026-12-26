@@ -172,7 +172,7 @@ function dbxObjRow(host, o, depth) {
       { label: 'Script as DELETE', run: () => { const pk = o.columns.filter((c) => c.pk); dbxSetQuery(`DELETE FROM ${dbxFull(o)}\nWHERE ${pk.length ? pk.map((c) => `${dbxQ(c.name)} = <${c.name}>`).join(' AND ') : '<condition>'};`); } }
     ] : [])
   ];
-  row.oncontextmenu = (e) => { e.preventDefault(); popup(e.clientX, e.clientY, [...scripts, '-', { label: 'New Query', run: () => dbxNewQuery('') }, { label: 'Copy Name', run: () => navigator.clipboard.writeText(o.name).catch(() => {}) }]); };
+  row.oncontextmenu = (e) => { e.preventDefault(); popup(e.clientX, e.clientY, [...scripts, ...(typeof dbxObjMenuExtras === 'function' ? dbxObjMenuExtras(o) : []), '-', { label: 'New Query', run: () => dbxNewQuery('') }, { label: 'Copy Name', run: () => navigator.clipboard.writeText(o.name).catch(() => {}) }]); };
   host.appendChild(row);
   if (!open) return;
   for (const c of o.columns) {

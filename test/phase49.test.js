@@ -40,7 +40,7 @@ function loadSqlSense(schema) {
   const K = { Field: 4, Struct: 21, Interface: 7, Function: 1, Keyword: 13 };
   const ctx = {
     bus: { on() {} }, DBX: { current: 'postgres://u@h/db', schema: null, queryConns: new Map() }, console,
-    api: { db: { schema: async () => schema } }, lspPathOf: (u) => u.path, dbxKind: () => 'postgres', dbxLabel: (c) => c,
+    api: { db: { schema: async () => schema } }, lspPathOf: (u) => u.path, normPathKey: (p) => p, dbxKind: () => 'postgres', dbxLabel: (c) => c,
     monacoRef: { languages: { CompletionItemKind: K, CompletionItemInsertTextRule: { InsertAsSnippet: 4 } }, Range: function R(a, b, c, d) { Object.assign(this, { a, b, c, d }); }, MarkerSeverity: { Warning: 4 }, editor: { setModelMarkers: (m, o, list) => { ctx.markers = list; } } }
   };
   vm.createContext(ctx);

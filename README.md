@@ -344,6 +344,28 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## SQL Server Management Studio tools for every SQL database (Phase 50)
+
+In the Database Explorer (🛠 ▾ menu, a table's context menu, or Tools ▸ Database Tools), for PostgreSQL, SQL Server,
+MySQL / MariaDB, Oracle and SQLite:
+
+- **Table Designer** — New Table, or **Design** on a table: a grid of column name, data type (the dialect's types
+  offered), allow nulls, primary key, identity and default, with the **change script** shown live. Save runs it: a
+  `CREATE TABLE`, or the `ALTER TABLE` statements for renamed / added / deleted columns, type / null / default changes
+  and a moved primary key (PostgreSQL in one transaction; SQLite rebuilds the table, keeping the rows, when it can't
+  `ALTER` — as SSMS does). "Open Script in Query Window" instead of saving.
+- **Database Diagram** — every table with its columns (🔑 / 🔗) and a line per foreign key; drag tables (the layout
+  is remembered per connection), double-click to design one, **Export SVG**.
+- **Import Flat File** — CSV / TSV (delimiter found, quotes and line breaks inside quotes handled): into a **new
+  table** with the column types guessed from the data (integer, bigint, decimal, boolean, date, timestamp, text), or
+  an **existing table** with the columns matched by name; preview; empty values as NULL or not; one transaction.
+- **Generate Scripts** — the chosen tables' `CREATE` (with optional `DROP`) and / or their data as `INSERT`s, in
+  foreign-key order, PostgreSQL sequences created and moved past the ids — a script that rebuilds the database
+  elsewhere.
+- **Results to Text** — the result as a fixed-width table with "(n rows affected)".
+- **Template Browser** — create table / index / view / foreign key, upsert, paging, recursive CTE, window functions,
+  duplicates, table sizes, stored procedure — written for the connection's dialect.
+
 ## More IntelliSense, SQL IntelliSense, AI for Git (Phase 49)
 
 **IntelliSense for more languages** — completion, hovers, Go to Definition, references, rename and diagnostics through
