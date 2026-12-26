@@ -143,6 +143,7 @@ contextBridge.exposeInMainWorld('ide', {
   history: { record: invoke('history:record'), list: invoke('history:list'), read: invoke('history:read') },
   trust: { get: invoke('trust:get'), set: invoke('trust:set'), list: invoke('trust:list') },
   mcp: { start: invoke('mcp:start'), stop: invoke('mcp:stop'), status: invoke('mcp:status'), folder: invoke('mcp:folder'), result: invoke('mcp:result') },
+  agents: { list: invoke('agents:list'), create: invoke('agents:create'), approvePlan: invoke('agents:approvePlan'), revisePlan: invoke('agents:revisePlan'), followUp: invoke('agents:followUp'), answer: invoke('agents:answer'), stop: invoke('agents:stop'), files: invoke('agents:files'), fileDiff: invoke('agents:fileDiff'), apply: invoke('agents:apply'), discard: invoke('agents:discard'), remove: invoke('agents:remove') },
   notebook: { start: invoke('notebook:start'), exec: invoke('notebook:exec'), interrupt: invoke('notebook:interrupt'), stop: invoke('notebook:stop') },
   aiclis: { detect: invoke('aiclis:detect'), launch: invoke('aiclis:launch'), connect: invoke('aiclis:connect'), openIn: invoke('aiclis:openIn') },
   android: { sdk: invoke('android:sdk'), project: invoke('android:project'), devices: invoke('android:devices'), avds: invoke('android:avds'), startAvd: invoke('android:startAvd'), createAvd: invoke('android:createAvd'), apks: invoke('android:apks'), analyze: invoke('android:analyze'), createKeystore: invoke('android:createKeystore'), wrapper: invoke('android:wrapper'), adb: invoke('android:adb'), logcat: invoke('android:logcat') },
@@ -258,7 +259,7 @@ contextBridge.exposeInMainWorld('ide', {
   },
 
   on: (channel, fn) => {
-    const allowed = ['menu', 'proc:data', 'proc:exit', 'app:beforeClose', 'term:data', 'term:exit', 'fs:changed', 'settings:changed', 'lsp:state', 'lsp:notification', 'lsp:serverRequest', 'lsp:log', 'dap:message', 'dap:closed', 'dap:log', 'dap:installProgress', 'app:openPath', 'update:status', 'tests:output', 'tests:done', 'tests:debugReady', 'diag:sample', 'ai:chunk', 'ai:done', 'mcp:call', 'azure:progress', 'ctdbg:log', 'cpub:log', 'remote:closed', 'remote:log', 'android:logcat', 'ai:pullProgress', 'db:pgLog', 'notebook:out'];
+    const allowed = ['menu', 'proc:data', 'proc:exit', 'app:beforeClose', 'term:data', 'term:exit', 'fs:changed', 'settings:changed', 'lsp:state', 'lsp:notification', 'lsp:serverRequest', 'lsp:log', 'dap:message', 'dap:closed', 'dap:log', 'dap:installProgress', 'app:openPath', 'update:status', 'tests:output', 'tests:done', 'tests:debugReady', 'diag:sample', 'ai:chunk', 'ai:done', 'mcp:call', 'azure:progress', 'ctdbg:log', 'cpub:log', 'remote:closed', 'remote:log', 'android:logcat', 'ai:pullProgress', 'db:pgLog', 'notebook:out', 'agents:update'];
     if (allowed.includes(channel)) ipcRenderer.on(channel, (_e, payload) => fn(payload));
   }
 });

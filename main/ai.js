@@ -265,7 +265,7 @@ async function turn(id, req, settings) {
 }
 
 module.exports = {
-  buildRequest, parseEvent, config, DEFAULTS, listModels, detectLocal, keyProblem, toProvider, turnRequest, fromProvider,
+  buildRequest, parseEvent, config, DEFAULTS, listModels, detectLocal, keyProblem, toProvider, turnRequest, fromProvider, turn, abort: (id) => { const c = running.get(id); if (c) c.abort(); return !!c; },
   register({ ipcMain, send, app: a }) {
     app = a;
     const settings = () => require('./settings').read();

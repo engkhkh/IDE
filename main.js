@@ -357,6 +357,7 @@ const MENU = [
     ] },
     { label: 'AI', submenu: [
       { label: 'Generate Commit Message', cmd: 'aiCommitMessage' }, { label: 'Review My Changes', cmd: 'aiReviewChanges' },
+      { label: 'Agent Manager (parallel agents in worktrees)', key: 'Ctrl+Alt+M', cmd: 'agentManager' },
       { label: 'Coding Agents (Claude Code, Codex, Gemini CLI, Antigravity...)...', cmd: 'aiCodingAgents' }, { label: 'Send File / Selection to AI Agent', cmd: 'aiSendToAgent' }, '-',
       { label: 'Agent (do a task in the code)', cmd: 'aiAgent' }, { label: 'Inline Completions On / Off', cmd: 'toggleAiCompletions' }, { label: 'Next-Edit Suggestions On / Off', cmd: 'toggleAiNextEdit' }, { label: 'MCP Servers...', cmd: 'aiMcpServers' }, '-',
       { label: 'Explain', cmd: 'aiExplain' }, { label: 'Fix', cmd: 'aiFix' }, { label: 'Write Tests', cmd: 'aiTests' }, { label: 'Document', cmd: 'aiDocument' },
@@ -729,7 +730,7 @@ const services = [
   require('./main/httpclient'), require('./main/spellcheck'), require('./main/endpoints'),
   require('./main/ai'), require('./main/containers'), require('./main/database'), require('./main/settingssync'),
   require('./main/localhistory'), require('./main/trust'), require('./main/mcp'), require('./main/projectfiles'),
-  require('./main/themes'), require('./main/dotnettools'), require('./main/nodeheap'), require('./main/mcpclient'), require('./main/azuredeploy'), require('./main/containerdebug'), require('./main/compose'), require('./main/containerpublish'), require('./main/android'), require('./main/aiclis'), require('./main/notebook')
+  require('./main/themes'), require('./main/dotnettools'), require('./main/nodeheap'), require('./main/mcpclient'), require('./main/azuredeploy'), require('./main/containerdebug'), require('./main/compose'), require('./main/containerpublish'), require('./main/android'), require('./main/aiclis'), require('./main/notebook'), require('./main/agentmgr')
 ];
 for (const s of services) s.register({ ipcMain: ipc, send, broadcast, ownerId, app, SKIP_DIRS, procPid: (id) => { const p = procs.get(id); return p ? p.child.pid : null; } });
 

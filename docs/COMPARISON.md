@@ -132,6 +132,8 @@ Chat, Containers window, Database Explorer (SQLite) and Settings Sync.
 | VS Code: Test Explorer for Jest / Vitest / pytest | ✅ **0.51** |
 | VS Code: Timeline view, Emmet | ✅ **0.51** |
 | VS Code: Dev Containers, WSL, the extension marketplace | ❌ (Dev Containers / WSL planned; VS Code extensions don't run in Nova) |
+| Antigravity: Agent Manager — parallel agents, each in its own worktree; plan review; walkthroughs; apply / merge | ✅ **0.52** (any AI provider; ask / allow / no commands; follow-ups) |
+| Antigravity: browser agent with screenshots / recordings | ❌ |
 | WSL launch profiles | ❌ |
 | Shared projects (.shproj) | ✅ **0.43** (New Shared Project, .projitems items, Shared Project Reference; not built itself) |
 | Connected Services, Class View, Property Manager (C++) | ❌ |

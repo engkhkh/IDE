@@ -344,6 +344,24 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Agent Manager: parallel AI agents in git worktrees, like Antigravity (Phase 52)
+
+Tools ▸ AI ▸ **Agent Manager** (Ctrl+Alt+M) — hand tasks to AI agents (any AI provider, local models included) and
+review their work:
+
+- **Each agent works in its own git worktree on its own branch** (`nova/agent-<n>-<task>`), so several agents work
+  **at the same time** without touching your files or each other. Your uncommitted changes go along as their
+  starting point (or not — "my changes").
+- **Plan first** (default): the agent explores the code with read-only tools and writes an **implementation plan**;
+  you **Approve** (with comments) or ask it to **Revise**. Or **Start right away**.
+- It reads, searches and edits files and runs commands (build, tests) — **Ask before commands** (✋ Allow / Deny),
+  **Allow commands**, or **No commands**.
+- When it is done: a **walkthrough** (what changed, how it was verified), its **Steps**, and the **Changes** (click a
+  file for a diff against where it started). Its work is committed on its branch.
+- **Follow-ups** continue on the same branch. Then **Apply to my working tree** (the changes arrive uncommitted for
+  you to review in Git Changes), **Merge branch**, **Open its folder** in a new window, or **Discard** (worktree and
+  branch deleted). The status bar shows "🤖 2 working · 1 to review".
+
 ## Notebooks, Jest / Vitest / pytest in Test Explorer, Timeline, Emmet (Phase 51)
 
 Gaps closed with VS Code:
