@@ -359,7 +359,7 @@ const MENU = [
     { label: 'Send HTTP Request (.http file)', key: 'Ctrl+Alt+S', cmd: 'httpSendRequest', editor: true },
     { label: 'Execute SQL (.sql file)', key: 'Ctrl+Shift+E', cmd: 'executeSql', editor: true },
     { label: 'Database Tools', submenu: [
-      { label: 'Data Transfer...', cmd: 'dbDataTransfer' }, { label: 'Structure Synchronization...', cmd: 'dbStructureSync' }, '-',
+      { label: 'Query Builder...', cmd: 'dbQueryBuilder' }, { label: 'Data Transfer...', cmd: 'dbDataTransfer' }, { label: 'Structure Synchronization...', cmd: 'dbStructureSync' }, '-',
       { label: 'New Table (Table Designer)...', cmd: 'dbNewTable' }, { label: 'Database Diagram', cmd: 'dbDiagram' }, { label: 'Import Flat File (CSV)...', cmd: 'dbImportFlatFile' },
       { label: 'Generate Scripts...', cmd: 'dbGenerateScripts' }, { label: 'Template Browser...', cmd: 'dbTemplates' }, { label: 'Results to Text', cmd: 'dbResultsToText' }
     ] },

@@ -347,6 +347,22 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Query Builder — design a SELECT visually, like SSMS / Navicat (Phase 57)
+
+In the Database Explorer's 🛠 menu (and Tools ▸ Database Tools) ▸ **Query Builder...**:
+
+- **Add tables** from the list on the left (double-click, or drag them onto the diagram); the same table can be added
+  twice (it gets an alias). **Joins** come from the foreign keys by themselves, or drag a column onto a column of
+  another table. Click a join line to choose **inner**, **all rows from one side** (LEFT / RIGHT OUTER),
+  **all rows from both** (FULL OUTER) or remove it; tables with no join are CROSS JOINed.
+- **Tick columns** in the table boxes (or `*`). The **criteria grid** has, per column: alias, output on / off, sort
+  type and order, **Group By / SUM / AVG / MIN / MAX / COUNT / COUNT DISTINCT**, a **filter** and an **or…** filter
+  (`> 100`, `LIKE 'A%'`, `IN (1,2)`, `IS NULL`, or just a value). Filters on aggregates go to **HAVING**, the others to
+  **WHERE**; the non-aggregated columns are grouped once anything is aggregated.
+- **DISTINCT** and **Top n** — written as `TOP (n)` for SQL Server, `LIMIT n` for SQLite / PostgreSQL / MySQL and
+  `FETCH FIRST n ROWS ONLY` for Oracle; names are quoted for each engine.
+- The SQL is shown live; **Run** shows the first rows below, **Open in Query Window** sends it to the SQL editor.
+
 ## Table data editor, Data Transfer, Structure Synchronization — like Navicat / DBeaver (Phase 56)
 
 In the Database Explorer, right-click a table ▸ **Open Table (edit data)**:

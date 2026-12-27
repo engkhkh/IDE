@@ -1,0 +1,97 @@
+// Phase 57: the visual Query Builder on a SQLite file — tables added by double-click and by drag and drop, the join
+// from the foreign key drawn, columns ticked, a join made by dragging a column, the join type changed on its line,
+// the criteria grid (alias, sort, Group By / SUM / COUNT, filter → HAVING), DISTINCT / Top, Run, and the SQL sent to
+// a query window.
+const { _electron } = require('playwright');
+const path = require('path'); const fs = require('fs');
+const W = process.argv[2], APP = path.join(W, 'nova');
+const EXE = process.env.NOVA_EXE;
+let step = 'start';
+let fails = 0;
+const ok = (name, cond, extra = '') => { step = name; if (!cond) fails++; console.log(`${cond ? '✓' : '✗'} ${name}${extra ? ' — ' + extra : ''}`); };
+
+(async () => {
+  const D = path.join(W, 'p57');
+  fs.rmSync(D, { recursive: true, force: true });
+  fs.mkdirSync(D, { recursive: true });
+  const DB = path.join(D, 'shop.db');
+  const S = await require(path.join(APP, 'node_modules', 'sql.js'))();
+  const db = new S.Database();
+  db.run("CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT, country TEXT); CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), total NUMERIC(10,2), status TEXT); CREATE TABLE regions (code TEXT PRIMARY KEY, label TEXT); INSERT INTO customers VALUES (1,'Ann','SA'),(2,'Bob','SA'),(3,'Cy','EG'); INSERT INTO orders VALUES (1,1,80,'paid'),(2,1,50,'paid'),(3,2,500,'paid'),(4,3,20,'open'); INSERT INTO regions VALUES ('SA','Saudi Arabia'),('EG','Egypt');");
+  fs.writeFileSync(DB, Buffer.from(db.export()));
+  db.close();
+  const ud = path.join(W, 'ud57-' + Date.now());
+  fs.mkdirSync(ud, { recursive: true });
+  fs.writeFileSync(path.join(ud, 'settings.json'), JSON.stringify({ intellisense: false, checkUpdatesOnStartup: false, gitInlineBlame: false, spellCheck: false }));
+  fs.writeFileSync(path.join(ud, 'windows.json'), JSON.stringify({ folders: [D] }));
+  const app = await _electron.launch({ executablePath: EXE || path.join(APP, 'node_modules/electron/dist/electron'), args: ['--no-sandbox', `--user-data-dir=${ud}`, ...(EXE ? [] : [APP])], env: { ...process.env, NOVA_TRUST_ALL: '1' } });
+  const page = await app.firstWindow();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`pageerror after "${step}": ${e.message}`));
+  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`console after "${step}": ${m.text().slice(0, 200)}`); });
+  await page.waitForFunction(() => window.monaco && typeof editor !== 'undefined' && editor, null, { timeout: 60000 });
+  const bw = await app.browserWindow(page); await bw.evaluate((w) => { w.show(); w.focus(); w.setSize(1500, 950); });
+  const wait = (ms) => page.waitForTimeout(ms);
+  await page.waitForFunction((p) => state.root === p, D, { timeout: 30000 }).catch(() => {});
+  await wait(1500);
+  await page.evaluate(async (f) => { await dbxRemember(f); }, DB);
+  await page.waitForFunction(() => DBX.schema && DBX.schema.objects && DBX.schema.objects.some((o) => o.name === 'orders'), null, { timeout: 20000 }).catch(() => {});
+  const sql = () => page.evaluate(() => $('#qbSql').value);
+
+  await page.evaluate(() => commands.dbQueryBuilder());
+  await page.waitForSelector('#qbTables .qb-titem', { timeout: 5000 }).catch(() => {});
+  ok('Query Builder: the tables of the database on the left', (await page.evaluate(() => [...$$('#qbTables .qb-titem')].map((x) => x.dataset.name).sort().join(','))) === 'customers,orders,regions');
+  await page.dblclick('#qbTables .qb-titem[data-name="customers"]');
+  await page.dragAndDrop('#qbTables .qb-titem[data-name="orders"]', '#qbCanvas', { targetPosition: { x: 330, y: 40 } });
+  await wait(300);
+  let st = await page.evaluate(() => ({ boxes: [...$$('#qbCanvas .qb-box')].map((b) => b.querySelector('.qb-box-head span').textContent), joins: $$('#qbLines .qb-join').length, x: QB.m.tables[1] && QB.m.tables[1].x }));
+  ok('double-click and drag and drop add tables; the foreign key is drawn as a join', st.boxes.join(',') === 'customers,orders' && st.joins === 1 && st.x > 200, JSON.stringify(st));
+  await page.check('#qbCanvas .qb-box[data-t="t1"] .qb-col[data-col="country"] input');
+  await page.check('#qbCanvas .qb-box[data-t="t2"] .qb-col[data-col="total"] input');
+  await page.check('#qbCanvas .qb-box[data-t="t2"] .qb-col[data-col="id"] input');
+  ok('tick columns: SELECT … FROM … INNER JOIN … ON …', (await sql()) === 'SELECT "customers"."country",\n       "orders"."total",\n       "orders"."id"\nFROM "customers"\nINNER JOIN "orders" ON "customers"."id" = "orders"."customer_id"', await sql());
+  await page.selectOption('#qbGrid tr[data-i="0"] select >> nth=1', 'Group By');
+  await page.selectOption('#qbGrid tr[data-i="0"] select >> nth=0', 'ASC');
+  await page.selectOption('#qbGrid tr[data-i="1"] select >> nth=1', 'SUM');
+  await page.fill('#qbGrid tr[data-i="1"] input.qb-in >> nth=0', 'revenue');
+  await page.fill('#qbGrid tr[data-i="1"] input.qb-in >> nth=1', '>= 100');
+  await page.selectOption('#qbGrid tr[data-i="2"] select >> nth=1', 'COUNT');
+  await page.fill('#qbGrid tr[data-i="2"] input.qb-in >> nth=0', 'orders');
+  const s1 = await sql();
+  ok('the criteria grid: Group By, SUM with alias, COUNT, a filter on the sum → HAVING, ORDER BY', s1 === 'SELECT "customers"."country",\n       SUM("orders"."total") AS "revenue",\n       COUNT("orders"."id") AS "orders"\nFROM "customers"\nINNER JOIN "orders" ON "customers"."id" = "orders"."customer_id"\nGROUP BY "customers"."country"\nHAVING SUM("orders"."total") >= 100\nORDER BY "customers"."country" ASC', s1);
+  await page.click('#qbRun');
+  await page.waitForFunction(() => /row\(s\)|Error/.test($('#qbMsg').textContent), null, { timeout: 10000 }).catch(() => {});
+  const rows = await page.evaluate(() => [...$$('#qbResult tbody tr')].map((r) => [...r.children].map((td) => td.textContent).join('|')));
+  ok('Run: the rows (SA 630 from 3 orders; EG is under 100)', rows.join(' ; ') === 'SA|630|3', rows.join(' ; '));
+  // a join made by dragging a column, then its type changed on the line
+  await page.dblclick('#qbTables .qb-titem[data-name="regions"]');
+  await wait(300);
+  await page.dragAndDrop('#qbCanvas .qb-box[data-t="t1"] .qb-col[data-col="country"]', '#qbCanvas .qb-box[data-t="t3"] .qb-col[data-col="code"]');
+  await wait(300);
+  ok('drag a column onto another table\'s column: a join', await page.evaluate(() => QB.m.joins.length === 2 && $$('#qbLines .qb-join').length === 2) && /INNER JOIN "regions" ON "customers"\."country" = "regions"\."code"/.test(await sql()), (await sql()).split('\n').filter((l) => /JOIN/.test(l)).join(' | '));
+  await page.evaluate(() => { const g = $('#qbLines .qb-join[data-join="1"]'); const r = g.getBoundingClientRect(); g.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); });
+  await page.click('#ctxMenu div:has-text("All rows from customers")');
+  await wait(200);
+  ok('click the join line: All rows from customers → LEFT OUTER JOIN', /LEFT OUTER JOIN "regions" ON "customers"\."country" = "regions"\."code"/.test(await sql()) && await page.evaluate(() => $('#qbLines .qb-join[data-join="1"] text').textContent === '⟕'));
+  await page.check('#qbCanvas .qb-box[data-t="t3"] .qb-col[data-col="label"] input');
+  await page.check('#qbDistinct');
+  await page.fill('#qbTop', '5');
+  const s2 = await sql();
+  ok('DISTINCT and Top 5 (LIMIT for SQLite); the new column is grouped', /^SELECT DISTINCT "customers"\."country"/.test(s2) && /GROUP BY "customers"\."country", "regions"\."label"/.test(s2) && /\nLIMIT 5$/.test(s2), s2.replace(/\n/g, ' ⏎ '));
+  await page.click('#qbRun');
+  await page.waitForFunction(() => /row\(s\)|Error/.test($('#qbMsg').textContent), null, { timeout: 10000 }).catch(() => {});
+  ok('…runs', (await page.evaluate(() => [...$$('#qbResult tbody tr')].map((r) => [...r.children].map((td) => td.textContent).join('|')))).join(' ; ') === 'SA|630|3|Saudi Arabia');
+  await page.click('#qbCanvas .qb-box[data-t="t3"] .qb-x');
+  ok('remove a table: its join and columns go', await page.evaluate(() => QB.m.tables.length === 2 && QB.m.joins.length === 1 && !QB.m.cols.some((c) => c.t === 't3')) && !/regions/.test(await sql()));
+  const before = await sql();
+  await page.click('#qbToQuery');
+  await wait(800);
+  const qtext = await page.evaluate(() => ((state.active && state.active.model && state.active.model.getValue()) || $('#dbxSql').value || ''));
+  ok('Open in a Query Window: the SQL goes there', qtext.includes(before), qtext.slice(0, 120));
+  const m = await app.evaluate(({ Menu }) => { const out = []; const walk = (items) => { for (const i of items) { if (i.label) out.push(i.label); if (i.submenu) walk(i.submenu.items); } }; walk(Menu.getApplicationMenu().items); return out; });
+  ok('Tools ▸ Database Tools ▸ Query Builder...', m.includes('Query Builder...'));
+  ok('PAGE ERRORS: none', errors.length === 0, errors.slice(0, 5).join(' | '));
+  await app.close();
+  console.log(fails ? `${fails} FAILED` : 'ALL PASSED');
+  process.exit(fails ? 1 : 0);
+})().catch((e) => { console.log(`✗ crashed at "${step}": ${e.stack}`); process.exit(1); });

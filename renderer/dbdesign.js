@@ -475,6 +475,7 @@ function dbdButtons() {
         { label: 'Generate Scripts...', run: () => dbdGenerateScripts() },
         { label: 'Template Browser...', run: () => dbdTemplates() },
         '-',
+        { label: 'Query Builder... (design a SELECT visually)', run: () => qbOpen() },
         { label: 'Data Transfer... (copy tables to another database)', run: () => dtTransferDialog() },
         { label: 'Structure Synchronization... (compare schemas)', run: () => dtSyncDialog() },
         '-',
