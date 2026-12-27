@@ -5,3 +5,4 @@ out/
 __pycache__/
 dump.rdb
 state.json
+.cache/

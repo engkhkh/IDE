@@ -27,7 +27,10 @@ Or double-click `start.bat`.
 
 If `npm install` stops at `node_modules\electron` with **"self-signed certificate in certificate chain"**, your
 network (a company proxy, firewall or antivirus HTTPS scanning) is replacing GitHub's certificate, and Electron's
-own download refuses it. Either point Node at your network's root certificate (`set NODE_EXTRA_CA_CERTS=C:\certs\root.pem`,
+own download refuses it. Run **`setup-windows.cmd`** instead of `npm install`: it makes Node use the Windows
+certificate store (`--use-system-ca`, Node 23.8+), skips Electron's own download and unpacks Electron from
+`.cache\electron-v<version>-win32-x64.zip` (downloaded with PowerShell, which trusts the Windows store, when it is not
+there yet). Otherwise: Either point Node at your network's root certificate (`set NODE_EXTRA_CA_CERTS=C:\certs\root.pem`,
 then `npm install` again), or download `electron-v<version>-win32-x64.zip` from github.com/electron/electron/releases
 in the browser into `%LOCALAPPDATA%\electron\Cache`. To just use Nova, run the installer instead — it needs none of this.
 
