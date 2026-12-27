@@ -139,7 +139,7 @@ Chat, Containers window, Database Explorer (SQLite) and Settings Sync.
 | VS Code / Visual Studio: Dev Containers (devcontainer.json) | ✅ **0.55** (image, Dockerfile, Compose; lifecycle commands, forwarded ports; builds, runs, terminals and .NET debugging in the container; VS Code's labels, so both find the same container; features through the Dev Containers CLI) |
 | VS Code: the extension marketplace | ❌ (VS Code extensions don't run in Nova) |
 | Antigravity: Agent Manager — parallel agents, each in its own worktree; plan review; walkthroughs; apply / merge | ✅ **0.52** (any AI provider; ask / allow / no commands; follow-ups) |
-| Antigravity: browser agent with screenshots / recordings | ❌ |
+| Antigravity: browser agent with screenshots / recordings | ✅ **0.58** (own browser per agent: open, read, click, type, scroll, screenshot; dev servers in the background; recording in the walkthrough; localhost only / any site / off) |
 | WSL launch profiles | ✅ **0.54** (commandName WSL2: F5 debugs inside the distribution with a Linux netcoredbg, Ctrl+F5 runs there; Add WSL Launch Profile) |
 | Shared projects (.shproj) | ✅ **0.43** (New Shared Project, .projitems items, Shared Project Reference; not built itself) |
 | Class View | ✅ **0.54** (C#: namespaces, types, nested types, Base Types, members; search, sort, go to declaration) |

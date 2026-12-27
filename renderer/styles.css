@@ -1313,3 +1313,15 @@ body.theme-hc .tab.active { outline: 1px solid var(--accent); }
 .qb-result { max-height: 160px; overflow: auto; }
 .qb-result table { table-layout: auto; font-family: var(--mono, Consolas, monospace); font-size: 12px; }
 .qb-result th { width: auto !important; }
+
+/* Phase 58: the agents' browser */
+.agm-step.br > summary { display: flex; align-items: center; gap: 8px; }
+.agm-thumb { height: 42px; margin-left: auto; border: 1px solid var(--border); border-radius: 3px; }
+.agm-rec { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 8px; }
+.agm-rec-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.agm-strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; }
+.agm-frame { flex: 0 0 auto; width: 200px; cursor: pointer; border: 1px solid var(--border); border-radius: 4px; padding: 3px; background: var(--bg2); }
+.agm-frame.key { border-color: var(--accent, #0e639c); }
+.agm-frame img { width: 100%; display: block; }
+.agm-cap { font-size: 11px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agm-player .agm-big { max-width: 80vw; max-height: 65vh; display: block; border: 1px solid var(--border); }

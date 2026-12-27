@@ -20,6 +20,7 @@ function agmView() {
           h('div', { class: 'agm-opts' },
             h('select', { id: 'agmMode', title: 'Plan first: you approve a plan before it changes anything' }, h('option', { value: 'plan' }, 'Plan first'), h('option', { value: 'run' }, 'Start right away')),
             h('select', { id: 'agmCmds', title: 'Commands the agent runs (build, tests…)' }, h('option', { value: 'ask' }, 'Ask before commands'), h('option', { value: 'auto' }, 'Allow commands'), h('option', { value: 'never' }, 'No commands')),
+            h('select', { id: 'agmBrowser', title: 'The agent\'s own browser, to open, use and screenshot web pages' }, h('option', { value: 'local' }, 'Browser: localhost only'), h('option', { value: 'any' }, 'Browser: any site'), h('option', { value: 'off' }, 'No browser')),
             h('label', { title: 'Start from your working tree, uncommitted changes included' }, h('input', { type: 'checkbox', id: 'agmDirty', checked: true }), ' my changes'),
             h('button', { id: 'agmStart', class: 'primary' }, '▶ Start Agent'))),
         h('div', { id: 'agmList', class: 'agm-list' })),
@@ -46,7 +47,7 @@ async function agmCreate() {
   const task = $('#agmTask').value.trim();
   if (!task) return null;
   $('#agmStart').disabled = true;
-  const a = await api.agents.create(state.root, { task, mode: $('#agmMode').value, commands: $('#agmCmds').value, includeUncommitted: $('#agmDirty').checked });
+  const a = await api.agents.create(state.root, { task, mode: $('#agmMode').value, commands: $('#agmCmds').value, browser: $('#agmBrowser').value, includeUncommitted: $('#agmDirty').checked });
   $('#agmStart').disabled = false;
   if (a.error) { status(a.error); $('#agmSub').textContent = a.error; return a; }
   $('#agmTask').value = '';
@@ -100,6 +101,7 @@ function agmDetail() {
   const acts = h('div', { class: 'agm-acts' });
   const btn = (text, id, fn, cls) => { const b = h('button', { id, class: cls || '' }, text); b.onclick = fn; acts.appendChild(b); return b; };
   if (['starting', 'planning', 'working', 'waiting'].includes(a.status)) btn('■ Stop', 'agmStop', () => api.agents.stop(a.id));
+  if (['starting', 'planning', 'working', 'waiting'].includes(a.status) && a.steps.some((s) => s.tool && s.tool.startsWith('browser_'))) btn('🌐 Watch its browser', 'agmWatch', async () => { const r = await api.agents.showBrowser(a.id); if (r && r.error) alert(r.error); });
   if (['done', 'stopped'].includes(a.status)) {
     btn('⇲ Apply to my working tree', 'agmApply', () => agmApply(a, 'apply'), 'primary');
     if (!a.snapshot) btn('⎇ Merge branch', 'agmMerge', () => agmApply(a, 'merge'));
@@ -108,7 +110,7 @@ function agmDetail() {
   if (!['merged', 'discarded'].includes(a.status)) btn('🗑 Discard', 'agmDiscard', async () => { if (confirm(`Discard agent ${a.n}? Its worktree and branch ${a.branch} are deleted.`)) agmUpsert(await api.agents.discard(a.id)), agmRender(); });
   if (['merged', 'discarded'].includes(a.status)) btn('Remove from list', 'agmRemove', async () => { await api.agents.remove(a.id); AGM.list = AGM.list.filter((x) => x.id !== a.id); AGM.sel = null; agmRender(); });
   host.append(
-    h('div', { class: 'agm-head' }, h('span', { class: 'agm-icon big' }, icon), h('div', {}, h('div', { class: 'agm-title' }, `Agent ${a.n}: ${a.task.split('\n')[0]}`), h('div', { class: 'dlg-desc' }, `${label} · ⎇ ${a.branch} · ${a.mode === 'plan' ? 'plan first' : 'no plan'} · commands: ${a.commands}${a.snapshot ? ' · started from your uncommitted changes' : ''}`))),
+    h('div', { class: 'agm-head' }, h('span', { class: 'agm-icon big' }, icon), h('div', {}, h('div', { class: 'agm-title' }, `Agent ${a.n}: ${a.task.split('\n')[0]}`), h('div', { class: 'dlg-desc' }, `${label} · ⎇ ${a.branch} · ${a.mode === 'plan' ? 'plan first' : 'no plan'} · commands: ${a.commands} · browser: ${a.browser || 'local'}${a.snapshot ? ' · started from your uncommitted changes' : ''}`))),
     acts);
   if (a.error) host.appendChild(h('div', { class: 'np-err' }, a.error));
   // waiting for a command OK
@@ -142,8 +144,13 @@ function agmDetail() {
   } else if (AGM.tab === 'steps') {
     for (const s of a.steps) {
       if (s.kind === 'say') { const d = h('div', { class: 'agm-say md-body' }); d.innerHTML = mdRender(s.text); body.appendChild(d); continue; }
-      const head = `${s.isError ? '⚠' : '🔧'} ${s.tool} ${s.input.path || s.input.command || s.input.query || ''}`;
-      body.appendChild(h('details', { class: `agm-step${s.isError ? ' err' : ''}` }, h('summary', {}, head), h('pre', {}, s.result)));
+      const br = s.tool.startsWith('browser_');
+      const arg = br ? agmBrowserArg(s) : (s.input.path || s.input.command || s.input.query || '');
+      const head = `${s.isError ? '⚠' : br ? '🌐' : '🔧'} ${s.tool} ${arg}${s.input.background ? ' (in the background)' : ''}`;
+      const det = h('details', { class: `agm-step${s.isError ? ' err' : ''}${br ? ' br' : ''}` }, h('summary', {}, head));
+      if (s.shot) { const im = agmShotImg(a, s, 'agm-thumb'); det.querySelector('summary').appendChild(im); }
+      det.appendChild(h('pre', {}, s.result));
+      body.appendChild(det);
     }
     if (!a.steps.length) body.appendChild(h('div', { class: 'dlg-desc' }, 'No steps yet.'));
   } else if (AGM.tab === 'files') {
@@ -159,6 +166,14 @@ function agmDetail() {
     if (!files.length) body.appendChild(h('div', { class: 'dlg-desc' }, a.status === 'done' ? 'The agent changed nothing.' : 'Changes show here as the agent works (⟳ to refresh).'));
   } else if (AGM.tab === 'walk') {
     if (a.walkthrough) { const md = h('div', { class: 'md-body', id: 'agmWalk' }); md.innerHTML = mdRender(a.walkthrough); body.appendChild(md); } else body.appendChild(h('div', { class: 'dlg-desc' }, 'The walkthrough comes when the agent is done.'));
+    const frames = a.steps.filter((s) => s.shot);
+    if (frames.length) {
+      const strip = h('div', { class: 'agm-strip', id: 'agmStrip' });
+      const play = h('button', { id: 'agmPlay', title: 'Play the browser recording' }, '▶ Play');
+      play.onclick = () => agmPlayer(a, frames, 0);
+      frames.forEach((s, i) => { const f = h('div', { class: `agm-frame${s.tool === 'browser_screenshot' ? ' key' : ''}`, 'data-i': i, title: `${s.tool} ${agmBrowserArg(s)}` }, agmShotImg(a, s, ''), h('div', { class: 'agm-cap' }, `${i + 1}. ${s.tool === 'browser_screenshot' && s.input.caption ? `📸 ${s.input.caption}` : `${s.tool.replace('browser_', '')} ${agmBrowserArg(s)}`}`)); f.onclick = () => agmPlayer(a, frames, i); strip.appendChild(f); });
+      body.appendChild(h('div', { class: 'agm-rec' }, h('div', { class: 'agm-rec-head' }, h('b', {}, `🌐 Browser recording (${frames.length} frame${frames.length > 1 ? 's' : ''})`), ' ', play), strip));
+    }
     if (['done', 'failed', 'stopped'].includes(a.status)) {
       const t = h('textarea', { id: 'agmFollow', class: 'dlg-input', rows: 2, placeholder: 'Ask for more changes (the agent continues on its branch)' });
       const go = h('button', { id: 'agmFollowGo' }, 'Send');
@@ -166,6 +181,37 @@ function agmDetail() {
       body.appendChild(h('div', { class: 'agm-review' }, t, go));
     }
   }
+}
+function agmBrowserArg(s) {
+  const i = s.input || {};
+  if (s.tool === 'browser_open') return i.url || '';
+  if (s.tool === 'browser_click') return `[${i.element}]`;
+  if (s.tool === 'browser_type') return `[${i.element}] "${String(i.text || '').slice(0, 40)}"${i.submit ? ' ⏎' : ''}`;
+  if (s.tool === 'browser_scroll') return i.direction || 'down';
+  if (s.tool === 'browser_screenshot') return i.caption || '';
+  return '';
+}
+const AGM_SHOTS = new Map(); // file -> data url
+function agmShotImg(a, s, cls) {
+  const im = h('img', { class: cls, alt: s.tool, 'data-shot': s.shot });
+  const got = AGM_SHOTS.get(s.shot);
+  if (got) im.src = got;
+  else api.agents.shot(a.id, s.shot).then((u) => { if (typeof u === 'string') { AGM_SHOTS.set(s.shot, u); im.src = u; } });
+  return im;
+}
+// the frames one at a time, large: ← → and Play
+function agmPlayer(a, frames, start) {
+  let i = start, timer = null;
+  const img = h('img', { class: 'agm-big', id: 'agmBig' });
+  const cap = h('div', { class: 'dlg-desc', id: 'agmBigCap' });
+  const show = () => { const s = frames[i]; img.src = AGM_SHOTS.get(s.shot) || ''; if (!AGM_SHOTS.get(s.shot)) api.agents.shot(a.id, s.shot).then((u) => { if (typeof u === 'string') { AGM_SHOTS.set(s.shot, u); if (frames[i] === s) img.src = u; } }); cap.textContent = `${i + 1} / ${frames.length} · ${s.tool} ${agmBrowserArg(s)}${s.url ? ` · ${s.url}` : ''}`; };
+  const go = (d) => { i = Math.max(0, Math.min(frames.length - 1, i + d)); show(); };
+  const d = makeDialog({ title: `Agent ${a.n}: browser recording`, cls: 'agm-player', body: h('div', {}, img, cap), buttons: [
+    { label: '←', id: 'agmPrev', onClick: () => go(-1) }, { label: '→', id: 'agmNext', onClick: () => go(1) },
+    { label: '▶ Play', id: 'agmAuto', onClick: () => { if (timer) { clearInterval(timer); timer = null; return; } if (i >= frames.length - 1) i = -1; go(1); timer = setInterval(() => { if (i >= frames.length - 1) { clearInterval(timer); timer = null; return; } go(1); }, 1200); } },
+    'spacer', { label: 'Close', id: 'agmBigClose', primary: true, onClick: (close) => { if (timer) clearInterval(timer); close(); } }] });
+  d.el.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); });
+  show();
 }
 async function agmDiff(a, file) {
   const d = await api.agents.fileDiff(a.id, file);

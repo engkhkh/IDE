@@ -9,6 +9,7 @@ const path = require('path');
 const fs = require('fs');
 const fsp = require('fs/promises');
 const { execFile, spawn } = require('child_process');
+const BR = require('./agentbrowser');
 
 const agents = new Map(); // id -> agent
 const isWin = process.platform === 'win32';
@@ -27,9 +28,17 @@ const TOOLS = [
   { name: 'edit_file', description: 'Replace old_text with new_text in a file (old_text must appear exactly once). With old_text empty, create the file (it must not exist).', inputSchema: { type: 'object', properties: { path: { type: 'string' }, old_text: { type: 'string' }, new_text: { type: 'string' } }, required: ['path', 'old_text', 'new_text'] } },
   { name: 'write_file', description: 'Write a whole file (creates or replaces it).', inputSchema: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] } },
   { name: 'delete_file', description: 'Delete a file.', inputSchema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] } },
-  { name: 'run_command', description: 'Run a shell command in the project folder (build, tests, linters...). Returns the exit code and the output.', inputSchema: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'] } }
+  { name: 'run_command', description: 'Run a shell command in the project folder (build, tests, linters...). Returns the exit code and the output. background: true starts a server (npm run dev, python -m http.server...) and returns its first output once it is listening; it keeps running until you are done.', inputSchema: { type: 'object', properties: { command: { type: 'string' }, background: { type: 'boolean' } }, required: ['command'] } },
+  ...BR.TOOLS
 ];
-const READ_ONLY = new Set(['list_files', 'read_file', 'search']);
+const READ_ONLY = new Set(['list_files', 'read_file', 'search', ...BR.READ_ONLY]);
+const killTree = (p) => { try { isWin ? spawn('taskkill', ['/pid', String(p.pid), '/t', '/f'], { windowsHide: true }) : process.kill(-p.pid, 'SIGKILL'); } catch { /* gone */ } };
+// the servers an agent started in the background, and its browser: gone when it is done / stopped / discarded
+function cleanup(a) {
+  for (const p of a.bg || []) killTree(p);
+  a.bg = [];
+  BR.close(a.id);
+}
 
 function inside(a, p) {
   const full = path.resolve(a.worktree, String(p || '.').replace(/^[\\/]+/, ''));
@@ -78,7 +87,20 @@ const RUN = {
   },
   async write_file(a, { path: p, content }) { const f = inside(a, p); await fsp.mkdir(path.dirname(f), { recursive: true }); await fsp.writeFile(f, content); return `Wrote ${p} (${content.length} characters)`; },
   async delete_file(a, { path: p }) { await fsp.rm(inside(a, p)); return `Deleted ${p}`; },
-  run_command(a, { command }) {
+  run_command(a, { command, background }) {
+    if (background) {
+      return new Promise((resolve) => {
+        const p = spawn(command, { cwd: a.worktree, shell: true, windowsHide: true, env: { ...process.env, CI: '1', FORCE_COLOR: '0', BROWSER: 'none' }, detached: !isWin });
+        (a.bg = a.bg || []).push(p);
+        let out = '', done = false;
+        const end = (why) => { if (done) return; done = true; clearTimeout(t); resolve(`${why}\n${out.length > 6000 ? `...${out.slice(-6000)}` : out}`); };
+        const take = (d) => { out += d; if (out.length > 100000) out = out.slice(-50000); if (/listening|ready|started|running (at|on)|serving|local:\s|https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::\])/i.test(out)) setTimeout(() => end(`started in the background (pid ${p.pid}); it runs until you are done`), 300); };
+        p.stdout.on('data', take); p.stderr.on('data', take);
+        const t = setTimeout(() => end(`started in the background (pid ${p.pid}); no "listening" line after 20 seconds — output so far:`), 20000);
+        p.on('close', (code) => { a.bg = (a.bg || []).filter((x) => x !== p); end(`exited with code ${code} (it did not keep running)`); });
+        p.on('error', (e) => end(`could not run: ${e.message}`));
+      });
+    }
     return new Promise((resolve) => {
       const p = spawn(command, { cwd: a.worktree, shell: true, windowsHide: true, env: { ...process.env, CI: '1', FORCE_COLOR: '0' }, detached: !isWin });
       a.proc = p;
@@ -91,12 +113,13 @@ const RUN = {
     });
   }
 };
+Object.assign(RUN, BR.makeRun(async (a) => { const s = await stateFile(a.root); return s && path.join(s.dir, 'shots'); }));
 
 // ---------------- state ----------------
 let sendFn = () => {};
 const pub = (a) => ({
   id: a.id, n: a.n, task: a.task, status: a.status, mode: a.mode, commands: a.commands, root: a.root, worktree: a.worktree, branch: a.branch, base: a.base, created: a.created, updated: a.updated,
-  head: a.head, snapshot: !!(a.head && a.base !== a.head), plan: a.plan, walkthrough: a.walkthrough, error: a.error, pending: a.pending ? { tool: a.pending.tool, input: a.pending.input } : null, steps: a.steps.slice(-400), files: a.files || [], commit: a.commit || null, model: a.model || '', followups: a.followups || []
+  browser: a.browser || 'local', head: a.head, snapshot: !!(a.head && a.base !== a.head), plan: a.plan, walkthrough: a.walkthrough, error: a.error, pending: a.pending ? { tool: a.pending.tool, input: a.pending.input } : null, steps: a.steps.slice(-400), files: a.files || [], commit: a.commit || null, model: a.model || '', followups: a.followups || []
 });
 function update(a, patch) {
   Object.assign(a, patch, { updated: Date.now() });
@@ -138,13 +161,14 @@ const SYSTEM = (a, phase) => [
   phase === 'plan'
     ? 'PLANNING: do not change files and do not run commands yet. Explore what you need, then answer with an implementation plan in Markdown: a short summary, the files to change and how, and how you will verify it (tests / build commands). The user will review the plan.'
     : `IMPLEMENTING${a.plan ? ' the approved plan' : ''}. Make the changes, then verify them (build / run the tests with run_command when the project has them). When you are done, answer without a tool call with a walkthrough in Markdown: what you changed (by file), how you verified it, and anything the user should check.`,
-  a.commands === 'never' ? 'run_command is not available: do not try to run commands.' : ''
+  a.commands === 'never' ? 'run_command is not available: do not try to run commands.' : '',
+  (a.browser || 'local') === 'off' ? '' : `You have a browser (browser_open, browser_read, browser_click, browser_type, browser_scroll, browser_screenshot) to check web pages yourself${(a.browser || 'local') === 'local' ? ' — local pages only (localhost and the project\'s HTML files)' : ''}: to test a web app, start its server with run_command background: true, open it, use it like a user would and check what you see. Elements are referred to by the numbers the page listing gives. Take a browser_screenshot of what proves the result, for the walkthrough.${phase === 'plan' ? ' While planning you may open, read and scroll pages, not click or type.' : ''}`
 ].filter(Boolean).join('\n');
 
 async function loop(a, phase) {
   const AI = require('./ai');
   const settings = await require('./settings').read().catch(() => ({}));
-  const tools = TOOLS.filter((t) => (phase === 'plan' ? READ_ONLY.has(t.name) : t.name !== 'run_command' || a.commands !== 'never'));
+  const tools = TOOLS.filter((t) => (phase === 'plan' ? READ_ONLY.has(t.name) : t.name !== 'run_command' || a.commands !== 'never') && (!t.name.startsWith('browser_') || (a.browser || 'local') !== 'off'));
   const ctl = { stopped: false };
   a.ctl = ctl;
   for (let step = 0; step < 60; step++) {
@@ -161,7 +185,7 @@ async function loop(a, phase) {
     }
     const results = [];
     for (const call of r.toolCalls) {
-      let content, isError = false;
+      let content, isError = false, shot = null, url = null;
       try {
         if (!RUN[call.name] || !tools.some((t) => t.name === call.name)) throw new Error(`The tool ${call.name} is not available${phase === 'plan' ? ' while planning' : ''}`);
         if (call.name === 'run_command' && a.commands === 'ask') {
@@ -171,15 +195,17 @@ async function loop(a, phase) {
           update(a, { status: 'working' });
           if (!ok) throw new Error('The user did not allow this command');
         }
-        content = String(await RUN[call.name](a, call.input || {}));
+        const out = await RUN[call.name](a, call.input || {});
+        if (out && typeof out === 'object') { content = String(out.content); shot = out.shot || null; url = out.url || null; } else content = String(out);
       } catch (e) { content = `Error: ${e.message}`; isError = true; }
-      a.steps.push({ kind: 'tool', tool: call.name, input: call.input || {}, result: content.slice(0, 4000), isError, at: Date.now() });
+      a.steps.push({ kind: 'tool', tool: call.name, input: call.input || {}, result: content.slice(0, 4000), isError, at: Date.now(), ...(shot ? { shot } : {}), ...(url ? { url } : {}) });
       results.push({ id: call.id, name: call.name, content: content.slice(0, 30000), isError });
       update(a, {});
     }
     a.messages.push({ role: 'tool', results });
   }
   update(a, { status: 'failed', error: 'Stopped after 60 steps' });
+  cleanup(a);
 }
 async function changedFiles(a) {
   const r = await git(a.worktree, ['diff', '--name-status', '--find-renames', a.base]);
@@ -189,6 +215,7 @@ async function changedFiles(a) {
   return files;
 }
 async function finish(a, walkthrough) {
+  cleanup(a);
   const files = await changedFiles(a);
   let commit = null;
   if (files.length) {
@@ -200,7 +227,8 @@ async function finish(a, walkthrough) {
 }
 async function start(a, phase) {
   update(a, { status: phase === 'plan' ? 'planning' : 'working', error: null });
-  try { await loop(a, phase); } catch (e) { update(a, { status: 'failed', error: e.message }); }
+  try { await loop(a, phase); } catch (e) { cleanup(a); update(a, { status: 'failed', error: e.message }); }
+  if (a.status === 'review-plan') BR.close(a.id);
 }
 
 // ---------------- commands ----------------
@@ -210,7 +238,7 @@ function create(root, opts) {
   creating.set(root, p.catch(() => {}));
   return p;
 }
-async function createOne(root, { task, mode = 'plan', commands = 'ask', includeUncommitted = true }) {
+async function createOne(root, { task, mode = 'plan', commands = 'ask', includeUncommitted = true, browser = 'local' }) {
   if (!task || !task.trim()) return { error: 'Describe the task' };
   const top = await git(root, ['rev-parse', '--show-toplevel']);
   if (!top.ok) return { error: 'The Agent Manager needs a git repository (Git ▸ Create Repository first)' };
@@ -237,7 +265,7 @@ async function createOne(root, { task, mode = 'plan', commands = 'ask', includeU
       if (c.ok) base = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
     }
   }
-  const a = { id: `${Date.now().toString(36)}${n}`, n, task: task.trim(), mode, commands, root, worktree, branch, base, head: head.stdout.trim(), created: Date.now(), updated: Date.now(), status: 'starting', plan: null, walkthrough: null, error: null, steps: [], messages: [{ role: 'user', content: task.trim() }], pending: null };
+  const a = { id: `${Date.now().toString(36)}${n}`, n, task: task.trim(), mode, commands, root, worktree, branch, base, browser: ['off', 'local', 'any'].includes(browser) ? browser : 'local', head: head.stdout.trim(), created: Date.now(), updated: Date.now(), status: 'starting', plan: null, walkthrough: null, error: null, steps: [], messages: [{ role: 'user', content: task.trim() }], pending: null };
   agents.set(a.id, a);
   start(a, mode === 'plan' ? 'plan' : 'work');
   return pub(a);
@@ -272,6 +300,7 @@ function stop(id) {
   try { require('./ai').abort(`agent:${a.id}`); } catch { /* */ }
   if (a.pending) a.pending.resolve(false);
   if (a.proc) { try { isWin ? a.proc.kill() : process.kill(-a.proc.pid, 'SIGKILL'); } catch { /* gone */ } }
+  cleanup(a);
   update(a, { status: 'stopped' });
   return pub(a);
 }
@@ -307,6 +336,7 @@ async function apply(id, how = 'apply') {
 async function discard(id) {
   const a = get(id);
   if (a.ctl) a.ctl.stopped = true;
+  cleanup(a);
   await git(a.root, ['worktree', 'remove', '--force', a.worktree]);
   await git(a.root, ['branch', '-D', a.branch]);
   update(a, { status: 'discarded' });
@@ -317,12 +347,25 @@ async function remove(id) {
   if (!['merged', 'discarded'].includes(a.status)) await discard(id);
   await git(a.root, ['worktree', 'remove', '--force', a.worktree]).catch(() => {});
   agents.delete(id);
+  const s = await stateFile(a.root);
+  if (s) await fsp.rm(path.join(s.dir, 'shots', a.id), { recursive: true, force: true }).catch(() => {});
   await save(a.root);
   return { ok: true };
 }
 
+// a browser frame of a step, for the steps / walkthrough (only files in the agents' shots folder)
+async function shot(id, file) {
+  const a = get(id);
+  const s = await stateFile(a.root);
+  const dir = path.join(s.dir, 'shots', a.id);
+  const f = path.resolve(String(file));
+  if (!f.startsWith(dir + path.sep)) throw new Error('Not a screenshot of this agent');
+  return `data:image/jpeg;base64,${(await fsp.readFile(f)).toString('base64')}`;
+}
+
 module.exports = {
-  TOOLS, RUN,
+  TOOLS, RUN, BR, get: (id) => agents.get(id), create, approvePlan, followUp, answer, stop, remove,
+  _setSend(f) { sendFn = f; },
   register({ ipcMain, broadcast, send }) {
     sendFn = (ch, p) => (broadcast || send)(ch, p);
     const h = (name, fn) => ipcMain.handle(`agents:${name}`, async (_e, ...args) => { try { return await fn(...args); } catch (e) { return { error: e.message }; } });
@@ -338,6 +381,8 @@ module.exports = {
     h('apply', apply);
     h('discard', discard);
     h('remove', remove);
+    h('shot', shot);
+    h('showBrowser', (id) => BR.show(id));
   },
-  dispose() { for (const a of agents.values()) if (a.ctl) a.ctl.stopped = true; }
+  dispose() { for (const a of agents.values()) { if (a.ctl) a.ctl.stopped = true; cleanup(a); } }
 };

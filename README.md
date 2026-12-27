@@ -347,6 +347,23 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## The agents' browser — test web pages like Antigravity's browser agent (Phase 58)
+
+Every agent of the **Agent Manager** has its **own browser** (a hidden window with its own session, no downloads, no
+pop-ups). The new **Browser** option sets what it may open: **localhost only** (the default — the app it is building,
+and the project's HTML files), **any site**, or **no browser**.
+
+- The agent can **open** a page, **read** it (its text and a numbered list of the links, buttons and fields — with
+  values, ticked boxes, `<select>` options, console errors and HTTP errors), **click**, **type** (real keystrokes;
+  a `<select>` by option text; Enter to submit), **scroll** and take **screenshots**.
+- **`run_command` with `background: true`** starts a dev server (`npm run dev`, `python -m http.server`…) and comes
+  back once it says it is listening; servers and the browser are stopped when the agent is done, stopped or discarded.
+  So "add a sign-up form and check it works" is: change the code, start the server, open the page, fill the form,
+  look at what comes back, screenshot it.
+- Every browser step records a **frame**: 🌐 steps have thumbnails, the **Walkthrough** has the **browser recording**
+  (screenshots marked) with a player (▶ Play, ← →), and **🌐 Watch its browser** shows the window live while it works.
+- While **planning**, an agent may only open, read, scroll and screenshot pages — no clicks or typing.
+
 ## Query Builder — design a SELECT visually, like SSMS / Navicat (Phase 57)
 
 In the Database Explorer's 🛠 menu (and Tools ▸ Database Tools) ▸ **Query Builder...**:

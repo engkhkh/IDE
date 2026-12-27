@@ -55,7 +55,7 @@ test('plan → approve → implement in a worktree → walkthrough and commit; t
   let a = await until(a0.id, (x) => x.status === 'review-plan');
   assert.match(a.plan, /## Plan[\s\S]*multiply/);
   assert.deepStrictEqual(a.steps.filter((s) => s.kind === 'tool').map((s) => s.tool), ['read_file']);
-  assert.ok(ai.calls.at(-1).tools.every((t) => ['list_files', 'read_file', 'search'].includes(t.function.name)), 'planning: read-only tools');
+  assert.ok(ai.calls.at(-1).tools.every((t) => ['list_files', 'read_file', 'search', 'browser_open', 'browser_read', 'browser_scroll', 'browser_screenshot'].includes(t.function.name)), 'planning: read-only tools');
   assert.match((await call('approvePlan', a.id, 'keep it small')).status, /working/);
   a = await until(a.id, (x) => x.status === 'waiting');
   assert.deepStrictEqual(a.pending, { tool: 'run_command', input: { command: 'node test.js' } });

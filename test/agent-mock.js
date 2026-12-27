@@ -36,6 +36,23 @@ function script(body) {
     if (results.length === 1) return reply(null, [call('edit_file', { path: 'README.md', old_text: '# Calc', new_text: '# Calc\n\nSee docs/USAGE.md.' })]);
     return reply('## Walkthrough\n\n- New **docs/USAGE.md**\n- **README.md** links to it.');
   }
+  if (/sign in|login page/i.test(task)) {
+    // Phase 58: the browser agent — start the server, open the page, sign in by element numbers, screenshot, report
+    const port = (task.match(/port (\d+)/) || [])[1] || '18658';
+    const page = [...results].reverse().find((r) => /Elements \(use the number/.test(r.content));
+    const num = (re) => { const m = page && page.content.split('\n').find((l) => re.test(l)); return m ? Number(m.match(/^\[(\d+)\]/)[1]) : 0; };
+    if (planning) return results.length === 0 ? reply(null, [call('browser_open', { url: `http://localhost:${port}/` })]) : reply(`## Plan\n\nOpen the page and sign in. The page said: ${/Sign in/.test(last.content) ? 'Sign in' : last.content.slice(0, 80)}`);
+    switch (results.length) {
+      case 0: return reply('Starting the server first.', [call('run_command', { command: 'node server.js', background: true })]);
+      case 1: return reply(null, [call('browser_open', { url: /far away/.test(task) ? 'https://example.com/' : `localhost:${port}` })]);
+      case 2: if (/far away/.test(task)) return reply(`Blocked: ${last.content.slice(0, 120)}`); return reply(null, [call('browser_type', { element: num(/name=user/), text: 'ann' })]);
+      case 3: return reply(null, [call('browser_type', { element: num(/name=role/), text: 'Admin' })]);
+      case 4: return reply(null, [call('browser_type', { element: num(/input\[password\]/), text: 'secret', submit: /enter/i.test(task) })]);
+      case 5: return /enter/i.test(task) ? reply(null, [call('browser_screenshot', { caption: 'after Enter' })]) : reply(null, [call('browser_click', { element: num(/button.*"Sign in"/) })]);
+      case 6: return reply(null, [call('browser_screenshot', { caption: 'Signed in' })]);
+      default: return reply(`## Walkthrough\n\nSigned in on the page: ${/Welcome, ann \(Admin\)/.test(last.content) ? 'it says **Welcome, ann (Admin)** ✔' : `NOT signed in: ${last.content.slice(0, 200)}`}.`);
+    }
+  }
   if (/escape/i.test(task)) return results.length === 0 ? reply(null, [call('read_file', { path: '../../../etc/passwd' })]) : reply(`Done: ${last.content.slice(0, 60)}`);
   if (/slow/i.test(task)) return results.length === 0 ? reply(null, [call('run_command', { command: 'sleep 30' })]) : reply('Done.');
   return reply('Nothing to do.');
