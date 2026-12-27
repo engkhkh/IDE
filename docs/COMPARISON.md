@@ -129,6 +129,8 @@ Chat, Containers window, Database Explorer (SQLite) and Settings Sync.
 | SQL IntelliSense from the connected database (tables, alias columns, hovers, unknown tables) | ✅ **0.49** (SSMS / Azure Data Studio have it) |
 | AI commit message and AI review of the changes | ✅ **0.49** (Visual Studio: Copilot commit messages and Copilot review; here with any provider, local too) |
 | SSMS: Table Designer, Database Diagrams, Import Flat File, Generate Scripts, Results to Text, Template Browser | ✅ **0.50** (all SQL engines; SQLite table rebuild) |
+| Navicat / DBeaver: table data editor (pages, sort, filter, inline edit, add / duplicate / delete rows, paste from Excel, value panel, form view, foreign-key lookup and navigation, Show SQL, Save / Revert), export CSV / JSON / SQL / Markdown / HTML / XML | ✅ **0.56** (SQLite, PostgreSQL, MySQL / MariaDB, SQL Server, Oracle) |
+| Navicat: Data Transfer between databases (types translated), Structure Synchronization (schema compare → script) | ✅ **0.56** |
 | SSMS: Query Store, SQL Server Agent jobs, Profiler / Extended Events, logins & permissions UI, schema compare | ❌ (planned; SQL Server ones need a SQL Server to test against) |
 | VS Code: Jupyter notebooks (.ipynb) | ✅ **0.51** (own Python kernel, rich outputs, nbformat 4.5) |
 | VS Code: Test Explorer for Jest / Vitest / pytest | ✅ **0.51** |

@@ -99,6 +99,22 @@ async function apply(file, ops) {
     return { ok: true, count: built.length };
   } catch (e) { return { error: e.message }; } finally { db.close(); }
 }
+function sqlLiteral(v) {
+  if (v === null || v === undefined) return 'NULL';
+  if (typeof v === 'number' || typeof v === 'bigint') return String(v);
+  if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
+  return `'${String(v).replace(/'/g, "''")}'`;
+}
+function previewEdits(file, ops) {
+  const kind = srv.isServer(file) ? srv.kindOf(file) : 'sqlite';
+  if (kind === 'mongo' || kind === 'redis') throw new Error('No SQL for this database');
+  const built = srv.buildEdits(kind === 'sqlite' ? 'sqlite' : kind, ops);
+  return built.map((b) => {
+    let i = 0;
+    const sql = b.sql.replace(/\$(\d+)|:(\d+)|\?/g, (m, a, c) => sqlLiteral(b.params[a ? +a - 1 : c ? +c - 1 : i++]));
+    return `${sql};`;
+  }).join('\n');
+}
 async function create(file) {
   const S = await sqlite();
   const db = new S.Database();
@@ -108,7 +124,7 @@ async function create(file) {
 }
 
 module.exports = {
-  schema, query, create, apply,
+  schema, query, create, apply, previewEdits,
   register({ ipcMain, app, send }) {
     try { srv.init({ app, safeStorage: require('electron').safeStorage }); } catch { /* unit tests */ }
     ipcMain.handle('db:connect', (_e, c, password, mode) => srv.connect(typeof c === 'string' ? c : srv.makeUrl(c), password, mode).then((r) => ({ ...r, url: typeof c === 'string' ? c : srv.makeUrl(c) })));
@@ -128,6 +144,8 @@ module.exports = {
     ipcMain.handle('db:schema', async (_e, file) => { try { return await schema(file); } catch (e) { return { error: e.message }; } });
     ipcMain.handle('db:query', (_e, file, sql, limit) => query(file, sql, limit));
     ipcMain.handle('db:apply', (_e, file, ops) => apply(file, ops));
+    // the statements Save would run, with the values written in (Show SQL in the table data editor)
+    ipcMain.handle('db:preview', (_e, file, ops) => { try { return { sql: previewEdits(file, ops) }; } catch (e) { return { error: e.message }; } });
     ipcMain.handle('db:create', async (_e, file) => { try { return await create(file); } catch (e) { return { error: e.message }; } });
   }
 };

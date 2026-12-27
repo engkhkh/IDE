@@ -109,8 +109,10 @@ const ok = (name, cond, extra = '') => { step = name; if (!cond) fails++; consol
   ok('Memory Usage tab has heap columns for .NET', await page.evaluate(() => { DG.tab = 'memory'; dgRender(); return /Objects \(Diff\)/.test($('#dgSnapTable').innerText) && /Heap Size/.test($('#dgSnapTable').innerText); }));
   const s1 = await snapshot();
   ok('snapshot 1: 10,000 Order objects', s1.heap && s1.heap.order === 10000, JSON.stringify(s1));
+  // a new "phase2" line (the profiler run before printed one too)
+  const ph2 = await page.evaluate(() => ($('#panel-output').innerText.match(/phase2/g) || []).length);
   fs.writeFileSync(go, 'x');
-  ok('program reaches phase 2', await outHas(/phase2/));
+  ok('program reaches phase 2', await page.waitForFunction((k) => ($('#panel-output').innerText.match(/phase2/g) || []).length > k, ph2, { timeout: 120000, polling: 300 }).then(() => true, () => false));
   const s2 = await snapshot();
   ok('snapshot 2: 30,000 Order objects', s2.heap && s2.heap.order === 30000, JSON.stringify(s2));
   const row2 = (await rows('dgSnapTable'))[1] || '';

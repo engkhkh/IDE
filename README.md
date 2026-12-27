@@ -347,6 +347,31 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Table data editor, Data Transfer, Structure Synchronization — like Navicat / DBeaver (Phase 56)
+
+In the Database Explorer, right-click a table ▸ **Open Table (edit data)**:
+
+- **Pages** of 100 – 1000 rows with the total count, **click a column header to sort** (again for descending),
+  a **WHERE filter** box, and **Filter by this value** / **Clear Filter** on a cell's menu.
+- **Edit in place**: select a cell and type (or double-click / F2), **Tab / Enter / arrows** move; **Ctrl+N** or
+  **Insert** adds a row, **Ctrl+D** duplicates one, **Delete** marks the selected rows; **Set to NULL / Default**.
+  Every change is highlighted until **Save** (Ctrl+S, one transaction) or **Revert**; **SQL** shows the exact
+  statements first.
+- **Paste from Excel** (tab-separated cells overwrite from the selected cell and add rows at the end) and **copy**
+  rows back for Excel; **Copy Row as INSERT**.
+- A **value panel** for long text and JSON (format, set NULL), and a **form view** (one record at a time).
+- **Foreign keys**: editing a key column lists the referenced values with their names; **Open Referenced Row** and
+  **Rows in … referencing this** open the related rows, **←** goes back.
+- **Export** the filtered rows (every page) as CSV, TSV, JSON, SQL INSERTs, Markdown, HTML or XML.
+
+The 🛠 menu (and Tools ▸ Database Tools) adds:
+
+- **Data Transfer**: copy chosen tables — structure and / or rows, parents first — from the open database to
+  another one or a new SQLite file, with types translated between SQLite, PostgreSQL, MySQL / MariaDB, SQL Server and
+  Oracle (identity columns kept, PostgreSQL sequences moved past the copied ids).
+- **Structure Synchronization**: compare the open database with another and get the script that makes the other one
+  like it (create tables, add / change / drop columns, drop tables — each one ticked or not), then run it.
+
 ## Dev Containers (Phase 55)
 
 A folder with **`.devcontainer/devcontainer.json`** (or `.devcontainer.json`, or `.devcontainer/<name>/devcontainer.json`)
