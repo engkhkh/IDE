@@ -136,9 +136,12 @@ Chat, Containers window, Database Explorer (SQLite) and Settings Sync.
 | VS Code: Dev Containers, WSL, the extension marketplace | ❌ (Dev Containers / WSL planned; VS Code extensions don't run in Nova) |
 | Antigravity: Agent Manager — parallel agents, each in its own worktree; plan review; walkthroughs; apply / merge | ✅ **0.52** (any AI provider; ask / allow / no commands; follow-ups) |
 | Antigravity: browser agent with screenshots / recordings | ❌ |
-| WSL launch profiles | ❌ |
+| WSL launch profiles | ✅ **0.54** (commandName WSL2: F5 debugs inside the distribution with a Linux netcoredbg, Ctrl+F5 runs there; Add WSL Launch Profile) |
 | Shared projects (.shproj) | ✅ **0.43** (New Shared Project, .projitems items, Shared Project Reference; not built itself) |
-| Connected Services, Class View, Property Manager (C++) | ❌ |
+| Class View | ✅ **0.54** (C#: namespaces, types, nested types, Base Types, members; search, sort, go to declaration) |
+| Connected Services | ✅ **0.54** (SQL Server, PostgreSQL, MySQL, SQLite, MongoDB, Redis, Azure Storage, RabbitMQ: package, user secrets / appsettings, serviceDependencies.json, Test Connection, local container) |
+| Configuration Manager Deploy column, Deploy Solution | ✅ **0.54** (dotnet publish with the project's publish profile after Build Solution) |
+| Property Manager (C++) | ❌ |
 
 ## Nova next to Passenger (added for 0.24.0)
 

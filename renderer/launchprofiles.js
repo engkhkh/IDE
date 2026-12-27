@@ -28,7 +28,7 @@ async function lpProfiles(csproj) {
   try { text = await api.readFile(file); } catch { return []; }
   try {
     const json = lpParse(text);
-    return Object.entries(json.profiles || {}).filter(([, p]) => !p.commandName || ['Project', 'Docker', 'Executable'].includes(p.commandName)).map(([name, p]) => ({ name, ...p, file, container: p.commandName === 'Docker', executable: p.commandName === 'Executable' }));
+    return Object.entries(json.profiles || {}).filter(([, p]) => !p.commandName || ['Project', 'Docker', 'Executable', 'WSL2'].includes(p.commandName)).map(([name, p]) => ({ name, ...p, file, wsl: p.commandName === 'WSL2', container: p.commandName === 'Docker', executable: p.commandName === 'Executable' }));
   } catch (e) { status(`launchSettings.json could not be read: ${e.message}`); return []; }
 }
 const lpKey = (csproj) => `nova.launchProfile:${normPathKey(csproj)}`;
@@ -103,6 +103,7 @@ async function lpRunExecutable(csproj, lp) {
 async function lpForProject(csproj) {
   const p = await lpSelected(csproj);
   if (p && p.container) return { name: p.name, container: true, profile: p };
+  if (p && p.wsl) return { ...lpApply(p, csproj), wsl: true, profile: p };
   // (the profiler and other callers that only know Project profiles get the project's own environment and arguments)
   return p ? lpApply(p, csproj) : null;
 }

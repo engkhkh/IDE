@@ -64,7 +64,7 @@ test('Executable launch profiles: macros in the program path and arguments', () 
   assert.strictEqual(ex.exe, '/src/App/tools/host', 'a relative path with a folder is under the project');
   assert.strictEqual(JSON.stringify(ex.args), JSON.stringify(['/src/App/bin/Debug/net8.0/App.dll', '--dir', '/src/App/bin/Debug/net8.0/x y', 'fast']));
   assert.strictEqual(ctx.h.lpExecutable(ctx.h.lpApply({ name: 'd', executable: true, executablePath: 'dotnet' }, csproj), csproj, null).exe, 'dotnet', 'a bare name is found on PATH');
-  assert.match(s, /\['Project', 'Docker', 'Executable'\]\.includes\(p\.commandName\)/);
+  assert.match(s, /\['Project', 'Docker', 'Executable', 'WSL2'\]\.includes\(p\.commandName\)/);
   assert.match(src('debug.js'), /if \(lp\.executable\) \{/);
   assert.match(src('multistart.js'), /lp && lp\.executable \? lpExecutable\(lp, e\.path, built\)/);
 });

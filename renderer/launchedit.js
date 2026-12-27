@@ -107,8 +107,8 @@ commands.launchProfilesEditor = async (projPath) => {
       i.oninput = () => { if (i.value === '') delete p[key]; else p[key] = i.value; };
       return i;
     };
-    const cmd = h('select', { class: 'le-command' }, h('option', { value: 'Project' }, 'Project'), h('option', { value: 'Executable' }, 'Executable'));
-    if (p.commandName && !['Project', 'Executable'].includes(p.commandName)) cmd.append(h('option', { value: p.commandName }, `${p.commandName}${p.commandName === 'Docker' ? ' (container)' : ' (not started by Nova)'}`));
+    const cmd = h('select', { class: 'le-command' }, h('option', { value: 'Project' }, 'Project'), h('option', { value: 'Executable' }, 'Executable'), h('option', { value: 'WSL2' }, 'WSL'));
+    if (p.commandName && !['Project', 'Executable', 'WSL2'].includes(p.commandName)) cmd.append(h('option', { value: p.commandName }, `${p.commandName}${p.commandName === 'Docker' ? ' (container)' : ' (not started by Nova)'}`));
     cmd.value = p.commandName || 'Project';
     cmd.onchange = () => { p.commandName = cmd.value; render(); };
     form.append(field('Launch', cmd));
@@ -118,6 +118,14 @@ commands.launchProfilesEditor = async (projPath) => {
       const browse = h('button', { class: 'le-exe-browse' }, 'Browse...');
       browse.onclick = async () => { const f = await api.openFileDialog(); if (f) { exe.value = f; p.executablePath = f; } };
       form.append(field('Executable', h('span', { class: 'le-exe-row' }, exe, browse)));
+    }
+    if (p.commandName === 'WSL2') {
+      const d = h('select', { class: 'le-distro' }, h('option', { value: '' }, '(the default distribution)'));
+      if (p.distributionName) d.append(h('option', { value: p.distributionName }, p.distributionName));
+      d.value = p.distributionName || '';
+      d.onchange = () => { if (d.value) p.distributionName = d.value; else delete p.distributionName; };
+      api.wsl.distros().then((r) => { for (const x of r.distros || []) if (![...d.options].some((o) => o.value === x.name)) d.append(h('option', { value: x.name }, `${x.name}${x.default ? ' (default)' : ''} · WSL ${x.version}`)); d.value = p.distributionName || ''; d.title = r.error || ''; }).catch(() => {});
+      form.append(field('WSL distribution', d));
     }
     form.append(field('Command line arguments', text('commandLineArgs', 'e.g. --port 5000 "with spaces"')));
     form.append(field('Working directory', text('workingDirectory', 'the project folder ($(ProjectDir))')));
@@ -148,7 +156,7 @@ commands.launchProfilesEditor = async (projPath) => {
     add.onclick = () => { const row = addRow(); focusIfIdle(row.querySelector('.le-env-name')); };
     rows.forEach(([k, v]) => addRow(k, String(v)));
     form.append(field('Environment variables', envBox, 'le-env-field'));
-    if ((p.commandName || 'Project') === 'Project') form.append(field('App URL', text('applicationUrl', 'https://localhost:7001;http://localhost:5001')));
+    if (['Project', 'WSL2'].includes(p.commandName || 'Project')) form.append(field('App URL', text('applicationUrl', 'https://localhost:7001;http://localhost:5001')));
     const lb = h('input', { type: 'checkbox', class: 'le-browser', checked: !!p.launchBrowser });
     lb.onchange = () => { if (lb.checked) p.launchBrowser = true; else delete p.launchBrowser; };
     form.append(field('Launch browser', lb, 'pp-bool'));

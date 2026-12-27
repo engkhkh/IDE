@@ -1198,3 +1198,33 @@ body.theme-hc .tab.active { outline: 1px solid var(--accent); }
 .dex-table td:not(:first-child) { width: 1%; }
 .trd-table td { white-space: normal; overflow: visible; vertical-align: top; }
 .sp-body.alp-body { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+
+/* Phase 54: Class View, Connected Services */
+.cv-panel.active { display: flex; flex-direction: column; }
+.cv-tree { flex: 3 1 0; min-height: 80px; }
+.cv-split { height: 1px; background: var(--border, #3c3c3c); }
+.cv-members { flex: 2 1 0; min-height: 60px; }
+.cv-row { display: flex; align-items: center; gap: 4px; }
+.cv-arrow { width: 12px; display: inline-block; text-align: center; flex-shrink: 0; }
+.cv-ic { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; border-radius: 3px; font-size: 10px; font-weight: 700; color: #fff; flex-shrink: 0; font-family: var(--mono, Consolas, monospace); }
+.cv-ns { background: #6c6c6c; } .cv-proj { background: #3c7dd9; } .cv-class { background: #d68b1e; } .cv-struct { background: #2f9e8f; } .cv-iface { background: #3c7dd9; }
+.cv-enum { background: #c9a227; } .cv-deleg { background: #8a5cc2; } .cv-method { background: #8a5cc2; } .cv-prop { background: #6a8f2e; } .cv-field { background: #2f7fb5; }
+.cv-const { background: #4b6a88; } .cv-event { background: #c98a1e; }
+.cv-ic.cv-dim { opacity: .6; }
+.cv-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-extra { opacity: .6; margin-left: 6px; font-size: 11px; }
+.csv-dlg { width: min(980px, 94vw); max-width: none; }
+.csv-head { display: flex; align-items: center; margin-bottom: 6px; }
+.csv-table { width: 100%; table-layout: auto; font-family: inherit; }
+.csv-table th { width: auto !important; text-align: left; }
+.csv-table td { white-space: normal; overflow: visible; }
+.csv-actions { white-space: nowrap !important; width: 1%; }
+.csv-mono { font-family: var(--mono, Consolas, monospace); font-size: 12px; word-break: break-all; }
+.csv-form { border: 1px solid var(--border, #3c3c3c); border-radius: 6px; padding: 10px; margin: 10px 0; display: flex; flex-direction: column; gap: 6px; }
+.csv-form-title { font-weight: 600; }
+.csv-row { display: flex; align-items: center; gap: 8px; }
+.csv-l { width: 170px; flex-shrink: 0; }
+.csv-row .dlg-input, .csv-row select { flex: 1; }
+.csv-check { display: flex; align-items: center; gap: 4px; }
+.csv-btns { display: flex; gap: 6px; margin-top: 4px; }
+.csv-bad { color: #f48771; }

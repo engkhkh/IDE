@@ -127,6 +127,7 @@ async function resolveLaunchConfig({ stopAtEntry }) {
         if (typeof rmDebugPre === 'function' && isRemotePath(csproj)) return rmDebugPre(csproj, target, lp);
         if (!lp) return { patch: { program: target } };
         if (lp.container) return ctdPreLaunch(csproj, target, lp.profile);
+        if (lp.wsl && typeof wslPreLaunch === 'function') return wslPreLaunch(csproj, target, lp);
         if (lp.executable) {
           // an Executable profile: the debugger starts that program (a .NET host such as dotnet or the app that loads this library)
           const { exe, args } = lpExecutable(lp, csproj, target);

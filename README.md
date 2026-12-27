@@ -344,6 +344,29 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Class View, Deploy, WSL launch profiles, Connected Services (Phase 54)
+
+Gaps closed with Visual Studio:
+
+- **Class View** (View ▸ Class View, Ctrl+Shift+C): every C# project's namespaces and types — classes, structs,
+  interfaces, enums, records, delegates, nested types, partial classes as one type — with **Base Types**; select a type
+  for its members below (constructors, methods, properties, indexers, events, fields, constants, operators), grouped
+  by kind, alphabetical or by access. **Search** finds types and members; double-click goes to the declaration. It
+  follows your edits when you save.
+- **Deploy** column in Build ▸ Configuration Manager (saved in the .sln as `Deploy.0`, like Visual Studio): **Build
+  Solution** then publishes the ticked projects (`dotnet publish`, with the project's publish profile when it has one).
+  **Build ▸ Deploy Solution**, and **Deploy** on a project's context menu.
+- **WSL launch profiles** (`"commandName": "WSL2"` in launchSettings.json, as Visual Studio writes them; Debug ▸ **Add
+  WSL Launch Profile**; the profile editor lists your distributions): **F5** builds on Windows and **debugs inside WSL**
+  (a Linux netcoredbg, downloaded once, started through `wsl -d <distro>`; breakpoints, stepping, variables as usual);
+  **Ctrl+F5** runs `dotnet <your dll>` in the distribution, with the profile's environment variables, arguments and
+  browser. Nova tells you how to install .NET in the distribution when it is missing.
+- **Connected Services** (a project's context menu, or Project ▸ Connected Services...): SQL Server, PostgreSQL,
+  MySQL / MariaDB, SQLite, MongoDB, Redis, Azure Storage (Azurite), RabbitMQ — adds the NuGet package, keeps the
+  connection string in **user secrets** (secrets.json, out of source control) or appsettings.json, records it in
+  `Properties/serviceDependencies.json` like Visual Studio, **Test Connection**, and can start a **local Docker
+  container** for it. The list shows each dependency (passwords hidden) with Test and Remove.
+
 ## Android Studio tool windows: Gradle, Lint, Translations Editor, layout preview, Device Explorer, Database Inspector (Phase 53)
 
 Tools ▸ Android, for a Gradle Android project:

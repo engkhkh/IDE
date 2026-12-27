@@ -191,6 +191,7 @@ const MENU = [
   ]],
   ['&View', [
     { label: 'Solution Explorer', key: 'Ctrl+Alt+L', cmd: 'toggleExplorer' },
+    { label: 'Class View', key: 'Ctrl+Shift+C', cmd: 'classView' },
     { label: 'Output', key: 'Ctrl+Alt+O', cmd: 'showOutput' },
     { label: 'Error List', key: 'Ctrl+\\', cmd: 'showErrors' },
     { label: 'Terminal', key: 'Ctrl+`', cmd: 'showTerminal' },
@@ -224,6 +225,7 @@ const MENU = [
     { label: 'Add Project Reference...', cmd: 'addProjectReference' },
     '-',
     { label: 'Manage NuGet Packages...', cmd: 'manageNuget' },
+    { label: 'Connected Services...', cmd: 'connectedServices' },
     { label: 'Set as Startup Project', cmd: 'setStartupFromSelection' },
     { label: 'Configure Startup Projects...', cmd: 'configureStartupProjects' },
     { label: 'Edit Project File', cmd: 'editProjectFile' },
@@ -248,6 +250,7 @@ const MENU = [
     { label: 'Rebuild Solution', cmd: 'rebuild' },
     { label: 'Publish...', cmd: 'publish' },
     { label: 'Clean Solution', cmd: 'clean' },
+    { label: 'Deploy Solution', cmd: 'deploySolution' },
     { label: 'Run Code Analysis on Solution', key: 'Alt+F11', cmd: 'runCodeAnalysis' },
     { label: 'Run Code Cleanup on Solution', cmd: 'codeCleanupSolution' },
     { label: 'Configure Code Cleanup...', cmd: 'configureCodeCleanup' },
@@ -260,6 +263,7 @@ const MENU = [
     { label: 'Start With Hot Reload', key: 'Alt+Shift+F5', cmd: 'hotReloadStart' },
     { label: 'Launch Profile...', cmd: 'launchProfile' },
     { label: 'Launch Profiles (Debug Properties)...', cmd: 'launchProfilesEditor' },
+    { label: 'Add WSL Launch Profile', cmd: 'wslAddProfile' },
     { label: 'Apply Code Changes (Hot Reload)', key: 'Alt+F10', cmd: 'hotReloadApply' },
     { label: 'Stop Debugging', key: 'Shift+F5', cmd: 'stop' },
     { label: 'Restart', key: 'Ctrl+Shift+F5', cmd: 'debugRestart' },
@@ -733,7 +737,7 @@ const services = [
   require('./main/httpclient'), require('./main/spellcheck'), require('./main/endpoints'),
   require('./main/ai'), require('./main/containers'), require('./main/database'), require('./main/settingssync'),
   require('./main/localhistory'), require('./main/trust'), require('./main/mcp'), require('./main/projectfiles'),
-  require('./main/themes'), require('./main/dotnettools'), require('./main/nodeheap'), require('./main/mcpclient'), require('./main/azuredeploy'), require('./main/containerdebug'), require('./main/compose'), require('./main/containerpublish'), require('./main/android'), require('./main/aiclis'), require('./main/notebook'), require('./main/agentmgr'), require('./main/androidtools')
+  require('./main/themes'), require('./main/dotnettools'), require('./main/nodeheap'), require('./main/mcpclient'), require('./main/azuredeploy'), require('./main/containerdebug'), require('./main/compose'), require('./main/containerpublish'), require('./main/android'), require('./main/aiclis'), require('./main/notebook'), require('./main/agentmgr'), require('./main/androidtools'), require('./main/wsl'), require('./main/classview'), require('./main/connsvc')
 ];
 for (const s of services) s.register({ ipcMain: ipc, send, broadcast, ownerId, app, SKIP_DIRS, procPid: (id) => { const p = procs.get(id); return p ? p.child.pid : null; } });
 

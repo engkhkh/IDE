@@ -209,7 +209,7 @@ commands.configurationManager = () => {
     };
     top.append(h('label', {}, 'Active solution configuration: ', pick('cmCfg', cfgs, activeCfg, 0)), h('label', {}, 'Active solution platform: ', pick('cmPlat', plats, activePlat, 1)));
     grid.innerHTML = '';
-    grid.append(h('thead', {}, h('tr', {}, h('th', {}, 'Project'), h('th', {}, 'Configuration'), h('th', {}, 'Platform'), h('th', {}, 'Build'))));
+    grid.append(h('thead', {}, h('tr', {}, h('th', {}, 'Project'), h('th', {}, 'Configuration'), h('th', {}, 'Platform'), h('th', {}, 'Build'), h('th', { title: 'Build Solution also deploys these projects (dotnet publish with their publish profile)' }, 'Deploy'))));
     const tb = h('tbody');
     const allCfgs = [...new Set(['Debug', 'Release', ...cfgs, ...Object.values(w.projects).flatMap((pm) => Object.values(pm.map).map((e) => e.cfg))])].filter(Boolean);
     const allPlats = [...new Set([...CM_PLATFORMS, ...plats, ...Object.values(w.projects).flatMap((pm) => Object.values(pm.map).map((e) => e.plat))])].filter(Boolean);
@@ -224,9 +224,12 @@ commands.configurationManager = () => {
       pl.onchange = () => { e.plat = pl.value; };
       const b = h('input', { type: 'checkbox', class: 'cm-pbuild', checked: !!e.build });
       b.onchange = () => { e.build = b.checked; };
-      const tr = h('tr', {}, h('td', {}, `${p.name}${p.unloaded ? ' (unloaded)' : ''}`), h('td', {}, c), h('td', {}, pl), h('td', { class: 'cm-c' }, b));
+      const dp = h('input', { type: 'checkbox', class: 'cm-pdeploy', checked: !!e.deploy, title: cmDeployable(p) ? 'Deploy (publish) when the solution builds' : 'Only SDK-style .NET projects deploy' });
+      dp.onchange = () => { e.deploy = dp.checked; };
+      const tr = h('tr', {}, h('td', {}, `${p.name}${p.unloaded ? ' (unloaded)' : ''}`), h('td', {}, c), h('td', {}, pl), h('td', { class: 'cm-c' }, b), h('td', { class: 'cm-c' }, dp));
       tr.dataset.project = p.path;
-      if (p.unloaded) [c, pl, b].forEach((x) => { x.disabled = true; });
+      if (!cmDeployable(p)) dp.disabled = true;
+      if (p.unloaded) [c, pl, b, dp].forEach((x) => { x.disabled = true; });
       tb.append(tr);
     }
     grid.append(tb);
@@ -304,3 +307,40 @@ commands.projectDependencies = (projPath) => {
 
 window.CM = CM;
 window.cmProjectBuild = cmProjectBuild;
+
+// ---------------- Deploy (Phase 54) ----------------
+// projects ticked in the Deploy column of the active solution configuration are published after Build Solution
+// (and by Build ▸ Deploy Solution): with their first publish profile (Properties/PublishProfiles/*.pubxml), or to
+// bin/<configuration>/publish
+const cmDeployable = (p) => !!(p && /\.(cs|vb|fs)proj$/i.test(p.path) && !(p.info && p.info.kind === 'shared'));
+function cmDeployProjects(sc = cmActive()) {
+  return projects().filter((p) => cmDeployable(p) && !p.unloaded && p.cfgMap && p.cfgMap[sc] && p.cfgMap[sc].deploy);
+}
+async function cmDeployOne(p) {
+  const pb = cmProjectBuild(p.path);
+  const files = (await api.ws.listFiles(`${dirName(p.path)}${sep()}Properties${sep()}PublishProfiles`).catch(() => [])).filter((f) => /\.pubxml$/i.test(f)).sort();
+  const profile = files.length ? baseName(files[0]).replace(/\.pubxml$/i, '') : null;
+  const cmd = `dotnet publish ${quote(p.path)} -c ${pb.cfg}${pb.plat ? ` -p:Platform=${quote(pb.plat)}` : ''}${profile ? ` -p:PublishProfile=${quote(profile)}` : ''}`;
+  log(`------ Deploy started: Project: ${p.name}, Configuration: ${pb.cfg}${profile ? `, Publish profile: ${profile}` : ''} ------\n`, 'info');
+  const code = await exec('deploy', cmd, {}, dirName(p.path));
+  return { p, code, profile };
+}
+async function cmDeploySolution() {
+  const list = cmDeployProjects();
+  if (!list.length) { status('No project is set to deploy in this configuration (Configuration Manager ▸ Deploy)'); log('No project is set to deploy in the active solution configuration: tick Deploy in Build ▸ Configuration Manager.\n', 'info'); return { ok: 0, failed: 0 }; }
+  showPanel('output');
+  let ok = 0, failed = 0;
+  for (const p of list) { const r = await cmDeployOne(p); if (r.code === 0) ok++; else failed++; }
+  log(`========== Deploy: ${ok} succeeded, ${failed} failed, 0 skipped ==========\n`, failed ? 'stderr' : 'info');
+  status(`Deploy: ${ok} succeeded, ${failed} failed`);
+  return { ok, failed };
+}
+commands.deploySolution = () => cmDeploySolution();
+{
+  const cmBuildBase = commands.build;
+  commands.build = async (...a) => {
+    const code = await cmBuildBase(...a);
+    if (code === 0 && cmSlnPath() && cmDeployProjects().length) await cmDeploySolution();
+    return code;
+  };
+}
