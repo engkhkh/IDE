@@ -1228,3 +1228,8 @@ body.theme-hc .tab.active { outline: 1px solid var(--accent); }
 .csv-check { display: flex; align-items: center; gap: 4px; }
 .csv-btns { display: flex; gap: 6px; margin-top: 4px; }
 .csv-bad { color: #f48771; }
+
+/* Phase 55: Dev Containers */
+.dc-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: rgba(14, 99, 156, .25); border-bottom: 1px solid var(--border, #3c3c3c); font-size: 12.5px; }
+#dcStatus.dc-on { background: #16825d; color: #fff; padding: 0 8px; border-radius: 2px; }
+#dcStatus.dc-busy { opacity: .8; }

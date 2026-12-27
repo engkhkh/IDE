@@ -17,7 +17,7 @@ function defaultShell(configured) {
   return process.env.SHELL || '/bin/bash';
 }
 
-function create({ cwd, cols = 80, rows = 24, env: extraEnv, agentPath }, send, owner = 0) {
+function create({ cwd, cols = 80, rows = 24, env: extraEnv, agentPath, command, args: cmdArgs }, send, owner = 0) {
   // a remote folder: a login shell on that machine, in a pty over SSH
   const remote = require('./remote');
   if (remote.isRemote(cwd)) {
@@ -28,7 +28,8 @@ function create({ cwd, cols = 80, rows = 24, env: extraEnv, agentPath }, send, o
   }
   return settings.read().then((s) => {
     const id = nextId++;
-    const shell = defaultShell(s.terminalShell);
+    // command: a program instead of the shell (a dev container's shell through `docker exec -it`)
+    const shell = command || defaultShell(s.terminalShell);
     const dir = cwd || os.homedir();
     // extraEnv: variables for a program started in this terminal (an AI agent with a local model...);
     // agentPath: PATH also searches where npm / pip / bun put command-line agents
@@ -36,7 +37,7 @@ function create({ cwd, cols = 80, rows = 24, env: extraEnv, agentPath }, send, o
     if (agentPath) { const k = Object.keys(env).find((x) => x.toUpperCase() === 'PATH') || 'PATH'; env[k] = require('./aiclis').searchPath(); }
 
     if (pty) {
-      const p = pty.spawn(shell, [], { name: 'xterm-256color', cols, rows, cwd: dir, env, useConpty: true });
+      const p = pty.spawn(shell, command ? (cmdArgs || []) : [], { name: 'xterm-256color', cols, rows, cwd: dir, env, useConpty: true });
       p.onData((data) => send('term:data', { id, data }));
       p.onExit(({ exitCode }) => { terms.delete(id); send('term:exit', { id, code: exitCode }); });
       terms.set(id, { kind: 'pty', p, owner });
@@ -44,7 +45,7 @@ function create({ cwd, cols = 80, rows = 24, env: extraEnv, agentPath }, send, o
     }
 
     // Fallback: piped shell (no colors/line editing, but commands work)
-    const args = /powershell|pwsh/i.test(shell) ? ['-NoLogo', '-NoExit', '-Command', '-'] : [];
+    const args = command ? (cmdArgs || []).filter((a) => a !== '-t') : /powershell|pwsh/i.test(shell) ? ['-NoLogo', '-NoExit', '-Command', '-'] : [];
     const c = spawn(shell, args, { cwd: dir, env });
     const out = (d) => send('term:data', { id, data: d.toString().replace(/\r?\n/g, '\r\n') });
     c.stdout.on('data', out);

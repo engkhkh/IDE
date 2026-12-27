@@ -40,7 +40,7 @@ async function newTerminal(cwd, opts = {}) {
   term.open(el);
   try { fit.fit(); } catch {}
 
-  const info = await api.term.create({ cwd: cwd || state.root || undefined, cols: term.cols, rows: term.rows, ...(opts.env ? { env: opts.env } : {}), ...(opts.agentPath ? { agentPath: true } : {}) });
+  const info = await api.term.create({ cwd: cwd || state.root || undefined, cols: term.cols, rows: term.rows, ...(opts.env ? { env: opts.env } : {}), ...(opts.agentPath ? { agentPath: true } : {}), ...(opts.command ? { command: opts.command, args: opts.args || [] } : {}) });
   if (!info || info.error) { term.dispose(); el.remove(); log(`Terminal: ${(info && info.error) || 'could not start'}\n`, 'stderr'); status('The terminal could not start'); return null; }
   // split: the new terminal shares the active one's group and they show side by side
   const group = opts.split && activeTerm ? activeTerm.group : ++termGroupSeq;

@@ -151,6 +151,7 @@ contextBridge.exposeInMainWorld('ide', {
   wsl: { distros: invoke('wsl:distros'), prepare: invoke('wsl:prepare') },
   classview: { project: invoke('classview:project') },
   connsvc: { catalog: invoke('connsvc:catalog'), list: invoke('connsvc:list'), add: invoke('connsvc:add'), remove: invoke('connsvc:remove'), test: invoke('connsvc:test'), containerArgs: invoke('connsvc:containerArgs') },
+  devc: { configs: invoke('devc:configs'), read: invoke('devc:read'), find: invoke('devc:find'), up: invoke('devc:up'), down: invoke('devc:down'), command: invoke('devc:command'), exec: invoke('devc:exec'), dockerPath: invoke('devc:dockerPath'), debugger: invoke('devc:debugger') },
   msbuild: invoke('msbuild:evaluate'),
   themes: { search: invoke('themes:search'), install: invoke('themes:install'), list: invoke('themes:list'), remove: invoke('themes:remove') },
   ilspy: { types: invoke('ilspy:types'), decompile: invoke('ilspy:decompile') },
@@ -263,7 +264,7 @@ contextBridge.exposeInMainWorld('ide', {
   },
 
   on: (channel, fn) => {
-    const allowed = ['menu', 'proc:data', 'proc:exit', 'app:beforeClose', 'term:data', 'term:exit', 'fs:changed', 'settings:changed', 'lsp:state', 'lsp:notification', 'lsp:serverRequest', 'lsp:log', 'dap:message', 'dap:closed', 'dap:log', 'dap:installProgress', 'app:openPath', 'update:status', 'tests:output', 'tests:done', 'tests:debugReady', 'diag:sample', 'ai:chunk', 'ai:done', 'mcp:call', 'azure:progress', 'ctdbg:log', 'cpub:log', 'remote:closed', 'remote:log', 'android:logcat', 'ai:pullProgress', 'db:pgLog', 'notebook:out', 'agents:update'];
+    const allowed = ['menu', 'proc:data', 'proc:exit', 'app:beforeClose', 'term:data', 'term:exit', 'fs:changed', 'settings:changed', 'lsp:state', 'lsp:notification', 'lsp:serverRequest', 'lsp:log', 'dap:message', 'dap:closed', 'dap:log', 'dap:installProgress', 'app:openPath', 'update:status', 'tests:output', 'tests:done', 'tests:debugReady', 'diag:sample', 'ai:chunk', 'ai:done', 'mcp:call', 'azure:progress', 'ctdbg:log', 'cpub:log', 'remote:closed', 'remote:log', 'android:logcat', 'ai:pullProgress', 'db:pgLog', 'notebook:out', 'agents:update', 'devc:log'];
     if (allowed.includes(channel)) ipcRenderer.on(channel, (_e, payload) => fn(payload));
   }
 });

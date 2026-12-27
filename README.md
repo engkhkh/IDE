@@ -347,6 +347,30 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## Dev Containers (Phase 55)
+
+A folder with **`.devcontainer/devcontainer.json`** (or `.devcontainer.json`, or `.devcontainer/<name>/devcontainer.json`)
+shows a **Reopen in Container** bar; the status bar's **⧉** (and Tools ▸ Dev Containers) has the rest:
+
+- **Reopen in Container** builds or pulls what the file names — an `image`, a `build.dockerfile` (with `args`, `target`)
+  or a `dockerComposeFile` service — and starts it with your folder at `/workspaces/<name>`, `containerEnv`, `mounts`,
+  `runArgs` and the **`forwardPorts`** published on localhost. `initializeCommand` runs on your machine;
+  `onCreateCommand`, `updateContentCommand`, `postCreateCommand` (first time), `postStartCommand` and
+  `postAttachCommand` run in the container.
+- While connected (**⧉ Dev Container: name**), **Build / Rebuild / Clean / Run / Deploy run inside the container**
+  (as `remoteUser`, with `remoteEnv`); the Output shows your folder's paths, so errors land in the **Error List**;
+  **new terminals open in the container**; **F5 debugs .NET in the container** (Nova copies a Linux netcoredbg in; your
+  breakpoints and the stack use your files).
+- **Rebuild Container** (and **Without Cache**), **Reopen Folder Locally** (stops it, unless `shutdownAction` is
+  `none`), **New Terminal in Container**. Reopening the folder later reconnects to its running container.
+- Containers carry the same labels as VS Code's (`devcontainer.local_folder`, `devcontainer.config_file`), so Nova and
+  VS Code / Visual Studio share them. **Features** are installed when the Dev Containers CLI is installed
+  (`npm install -g @devcontainers/cli`); without it Nova says so and starts the container without them.
+- **Add Dev Container Configuration Files...**: .NET, Node.js, Python, C++, Java, Go, Rust or PHP (Microsoft's
+  devcontainers images).
+
+Needs Docker Desktop (or Docker Engine). Test Explorer and language servers still run on your machine.
+
 ## Class View, Deploy, WSL launch profiles, Connected Services (Phase 54)
 
 Gaps closed with Visual Studio:

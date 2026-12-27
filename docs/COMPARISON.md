@@ -133,7 +133,8 @@ Chat, Containers window, Database Explorer (SQLite) and Settings Sync.
 | VS Code: Jupyter notebooks (.ipynb) | ✅ **0.51** (own Python kernel, rich outputs, nbformat 4.5) |
 | VS Code: Test Explorer for Jest / Vitest / pytest | ✅ **0.51** |
 | VS Code: Timeline view, Emmet | ✅ **0.51** |
-| VS Code: Dev Containers, WSL, the extension marketplace | ❌ (Dev Containers / WSL planned; VS Code extensions don't run in Nova) |
+| VS Code / Visual Studio: Dev Containers (devcontainer.json) | ✅ **0.55** (image, Dockerfile, Compose; lifecycle commands, forwarded ports; builds, runs, terminals and .NET debugging in the container; VS Code's labels, so both find the same container; features through the Dev Containers CLI) |
+| VS Code: the extension marketplace | ❌ (VS Code extensions don't run in Nova) |
 | Antigravity: Agent Manager — parallel agents, each in its own worktree; plan review; walkthroughs; apply / merge | ✅ **0.52** (any AI provider; ask / allow / no commands; follow-ups) |
 | Antigravity: browser agent with screenshots / recordings | ❌ |
 | WSL launch profiles | ✅ **0.54** (commandName WSL2: F5 debugs inside the distribution with a Linux netcoredbg, Ctrl+F5 runs there; Add WSL Launch Profile) |

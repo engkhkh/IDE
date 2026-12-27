@@ -290,6 +290,20 @@ async function start({ type, parentId, cwd, pipe, adapterArgs }, owner = 0) {
   if (Array.isArray(adapterArgs) && adapterArgs.length && type === 'gdb') spec.args = [...adapterArgs.map(String), ...spec.args];
   // the debugger runs elsewhere (a container): `docker exec -i <name> /remote_debugger/netcoredbg --interpreter=vscode`
   if (pipe && pipe.program) { spec.command = pipe.program; spec.args = [...(pipe.args || []), pipe.debugger, ...spec.args]; spec.kind = 'stdio'; rec.pipe = true; }
+  // a dev container: the folder's local paths ↔ its path in the container, in every message (breakpoints out, frames in)
+  if (pipe && pipe.map && pipe.map.local && pipe.map.remote) {
+    const { local, remote } = pipe.map;
+    const lsep = local.includes('\\') ? '\\' : '/';
+    const under = (v, root, ci) => typeof v === 'string' && (ci ? v.toLowerCase() : v).startsWith(ci ? root.toLowerCase() : root) && (v.length === root.length || /[\\/]/.test(v[root.length]));
+    const walk = (o, from, to, conv, ci) => {
+      if (Array.isArray(o)) { for (let i = 0; i < o.length; i++) { if (under(o[i], from, ci)) o[i] = to + conv(o[i].slice(from.length)); else if (o[i] && typeof o[i] === 'object') walk(o[i], from, to, conv, ci); } return o; }
+      if (!o || typeof o !== 'object') return o;
+      for (const k of Object.keys(o)) { if (under(o[k], from, ci)) o[k] = to + conv(o[k].slice(from.length)); else if (o[k] && typeof o[k] === 'object') walk(o[k], from, to, conv, ci); }
+      return o;
+    };
+    rec.mapOut = (json) => { try { return JSON.stringify(walk(JSON.parse(json), local, remote, (r) => r.replace(/\\/g, '/'), process.platform === 'win32')); } catch { return json; } };
+    rec.mapIn = (msg) => walk(msg, remote, local, (r) => r.replace(/\//g, lsep), false);
+  }
   const proc = spawn(spec.command, spec.args, { cwd: cwd || os.homedir(), env: { ...process.env, ...(spec.env || {}) }, windowsHide: true });
   rec.proc = proc;
   proc.stderr.on('data', (d) => { rec.stderr = (rec.stderr + d.toString()).slice(-8000); send('dap:log', { id, text: d.toString() }); });

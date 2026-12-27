@@ -72,7 +72,7 @@ const ok = (name, cond, extra = '') => { step = name; if (!cond) fails++; consol
   const ecOpts = await page.evaluate(() => { const o = state.active.model.getOptions(); return { tab: o.tabSize, spaces: o.insertSpaces, eol: state.active.model.getEOL() === '\n', st: !$('#stEditorConfig').classList.contains('hidden') }; });
   ok('EditorConfig: *.cs gets tabs (size 4) and LF; the status bar says EditorConfig', ecOpts.tab === 4 && ecOpts.spaces === false && ecOpts.eol && ecOpts.st, JSON.stringify(ecOpts));
   await page.evaluate((p) => openFile(p), P('web/calc.js'));
-  await wait(400);
+  await page.waitForFunction(() => { const o = state.active.model.getOptions(); return o.tabSize === 2 && o.insertSpaces; }, null, { timeout: 5000 }).catch(() => {});
   ok('EditorConfig: *.js gets 2 spaces', await page.evaluate(() => { const o = state.active.model.getOptions(); return o.tabSize === 2 && o.insertSpaces; }));
   await page.evaluate((p) => openFile(p), P('src/Orders.cs'));
   await cursor(3, 20);
