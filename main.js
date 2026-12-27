@@ -361,7 +361,8 @@ const MENU = [
     { label: 'Database Tools', submenu: [
       { label: 'Query Builder...', cmd: 'dbQueryBuilder' }, { label: 'Data Transfer...', cmd: 'dbDataTransfer' }, { label: 'Structure Synchronization...', cmd: 'dbStructureSync' }, '-',
       { label: 'New Table (Table Designer)...', cmd: 'dbNewTable' }, { label: 'Database Diagram', cmd: 'dbDiagram' }, { label: 'Import Flat File (CSV)...', cmd: 'dbImportFlatFile' },
-      { label: 'Generate Scripts...', cmd: 'dbGenerateScripts' }, { label: 'Template Browser...', cmd: 'dbTemplates' }, { label: 'Results to Text', cmd: 'dbResultsToText' }
+      { label: 'Generate Scripts...', cmd: 'dbGenerateScripts' }, { label: 'Template Browser...', cmd: 'dbTemplates' }, { label: 'Results to Text', cmd: 'dbResultsToText' }, '-',
+      { label: 'SQL Server Agent (Jobs)...', cmd: 'msAgentJobs' }, { label: 'Job Activity Monitor', cmd: 'msJobActivity' }, { label: 'XEvent Profiler...', cmd: 'msXeProfiler' }, { label: 'Extended Events Sessions...', cmd: 'msXeSessions' }
     ] },
     { label: 'PostgreSQL', submenu: [
       { label: 'Display Estimated Execution Plan (.sql file)', cmd: 'pgExplain' }, { label: 'Actual Execution Plan (EXPLAIN ANALYZE, rolled back)', cmd: 'pgExplainAnalyze' }, '-',

@@ -281,6 +281,8 @@ function msBatch(conn, sql, limit) {
   });
 }
 async function msRun(c, pw, sql, limit) {
+  // tests only: SQL Server can't run on Nova's test machines, so its tests use a stand-in of msdb / XE (test/mssql-standin.js)
+  if (process.env.NOVA_TEST_MSSQL_STANDIN) return require(process.env.NOVA_TEST_MSSQL_STANDIN).run(c, pw, sql, limit);
   const conn = await msConnect(c, pw);
   try {
     const results = [];

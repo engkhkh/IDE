@@ -347,6 +347,31 @@ Features Visual Studio, Rider and VS Code all have, added after comparing them (
   `Properties/PublishProfiles/<Name>.pubxml` — configuration, framework, target runtime, framework-dependent or
   self-contained, single file, ReadyToRun, trimming, delete existing files — then `dotnet publish -p:PublishProfile=…`.
 
+## SQL Server Agent and the XEvent Profiler — like SSMS (Phase 59)
+
+For a SQL Server connection, the Database Explorer's **🗄 menu** (and Tools ▸ Database Tools) has:
+
+- **SQL Server Agent (Jobs)**: whether the Agent service runs, and every job — enabled, **Running / Idle**, last
+  outcome, last run, duration, next run, category — with **▶ Start**, **■ Stop**, **Enable / Disable**,
+  **Script** (Script Job As CREATE to a query window) and **Delete**. Pick a job for its **History** (the job outcome
+  and each step, with the messages), **Steps** (start the job at a step, open a step's T-SQL) and **Schedules**.
+  A started job is followed until it ends; **Job Activity Monitor** refreshes every 3 seconds.
+- **New Job**: T-SQL steps (database, on failure: quit or go on) and a schedule — once, daily, weekly on chosen days,
+  every n hours / minutes, or when the Agent starts — created in one transaction, or **Script** to edit it first.
+- **XEvent Profiler**: a live Extended Events session (ring_buffer target) — **Standard** (batches, RPCs, logins),
+  **T-SQL** (statements), **Errors**, **Deadlocks** or **Long queries** — filtered by database, login, application
+  and minimum duration. Rows show the event, time, duration, CPU, reads, writes, rows, database, login, application,
+  SPID and the text; **find** in them, pick one for its full text (or the deadlock graph), **Open in Query Window**,
+  **Pause / Resume**, **Clear**, **Export CSV**. The profiler leaves its own polling out; **Stop** or closing the
+  window drops its session from the server.
+- **Extended Events Sessions**: the server's sessions (running or not, events, targets) — **Start / Stop**, **Drop**,
+  and **Watch Live Data** for sessions with a ring_buffer target (system_health…).
+
+The jobs need rights in msdb (SQLAgentReaderRole / SQLAgentOperatorRole, or sysadmin); the profiler needs
+ALTER ANY EVENT SESSION. SQL Server Express has no Agent. *These tools are tested against a stand-in of msdb and
+Extended Events (`test/mssql-standin.js`) — no SQL Server can run on the test machines — so they have not yet been
+run against a real SQL Server.*
+
 ## The agents' browser — test web pages like Antigravity's browser agent (Phase 58)
 
 Every agent of the **Agent Manager** has its **own browser** (a hidden window with its own session, no downloads, no

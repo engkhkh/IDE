@@ -132,7 +132,8 @@ Chat, Containers window, Database Explorer (SQLite) and Settings Sync.
 | Navicat / DBeaver: table data editor (pages, sort, filter, inline edit, add / duplicate / delete rows, paste from Excel, value panel, form view, foreign-key lookup and navigation, Show SQL, Save / Revert), export CSV / JSON / SQL / Markdown / HTML / XML | ✅ **0.56** (SQLite, PostgreSQL, MySQL / MariaDB, SQL Server, Oracle) |
 | Navicat: Data Transfer between databases (types translated), Structure Synchronization (schema compare → script) | ✅ **0.56** |
 | SSMS / Navicat: visual Query Builder (diagram of tables and joins, criteria grid, group / having, top, run) | ✅ **0.57** (SQLite, PostgreSQL, MySQL / MariaDB, SQL Server, Oracle SQL) |
-| SSMS: Query Store, SQL Server Agent jobs, Profiler / Extended Events, logins & permissions UI, schema compare | ❌ (planned; SQL Server ones need a SQL Server to test against) |
+| SSMS: SQL Server Agent jobs (list, start / stop, history, steps, schedules, New Job, Script), XEvent Profiler, Extended Events sessions | ✅ **0.59** (tested against a stand-in of msdb / XE only — not yet against a real SQL Server) |
+| SSMS: Query Store, logins & permissions UI | ❌ (planned; need a SQL Server to test against) |
 | VS Code: Jupyter notebooks (.ipynb) | ✅ **0.51** (own Python kernel, rich outputs, nbformat 4.5) |
 | VS Code: Test Explorer for Jest / Vitest / pytest | ✅ **0.51** |
 | VS Code: Timeline view, Emmet | ✅ **0.51** |

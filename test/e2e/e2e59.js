@@ -1,0 +1,168 @@
+// Phase 59: the 🗄 SQL Server tools — SQL Server Agent (New Job with two steps and a schedule, the job list, steps /
+// schedules / history, Start → Running → Succeeded, a failing job, Disable, Script Job As CREATE, Delete, Job Activity
+// Monitor), the XEvent Profiler (Start, the queries live, not its own polling, find, the full text, Open in Query
+// Window, Pause / Resume, Stop drops the session) and Extended Events Sessions (Watch Live Data on system_health).
+// SQL Server can't run here: the app is started with NOVA_TEST_MSSQL_STANDIN = test/mssql-standin.js.
+const { _electron } = require('playwright');
+const path = require('path'); const fs = require('fs');
+const W = process.argv[2], APP = process.env.NOVA_APP || path.join(W, 'nova');
+const EXE = process.env.NOVA_EXE;
+let step = 'start';
+let fails = 0;
+const ok = (name, cond, extra = '') => { step = name; if (!cond) fails++; console.log(`${cond ? '✓' : '✗'} ${name}${extra ? ' — ' + extra : ''}`); };
+
+(async () => {
+  const D = path.join(W, 'p59');
+  fs.rmSync(D, { recursive: true, force: true });
+  fs.mkdirSync(D, { recursive: true });
+  const ud = path.join(W, 'ud59-' + Date.now());
+  fs.mkdirSync(ud, { recursive: true });
+  fs.writeFileSync(path.join(ud, 'settings.json'), JSON.stringify({ intellisense: false, checkUpdatesOnStartup: false, gitInlineBlame: false, spellCheck: false }));
+  fs.writeFileSync(path.join(ud, 'windows.json'), JSON.stringify({ folders: [D] }));
+  const app = await _electron.launch({ executablePath: EXE || path.join(APP, 'node_modules/electron/dist/electron'), args: ['--no-sandbox', `--user-data-dir=${ud}`, ...(EXE ? [] : [APP])], env: { ...process.env, NOVA_TRUST_ALL: '1', NOVA_TEST_MSSQL_STANDIN: path.join(APP, 'test', 'mssql-standin.js') } });
+  const page = await app.firstWindow();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`pageerror after "${step}": ${e.message}`));
+  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`console after "${step}": ${m.text().slice(0, 200)}`); });
+  await page.waitForFunction(() => window.monaco && typeof editor !== 'undefined' && editor, null, { timeout: 60000 });
+  await page.evaluate(() => { window.confirm = () => true; });
+  const bw = await app.browserWindow(page); await bw.evaluate((w) => { w.show(); w.focus(); w.setSize(1500, 950); });
+  const wait = (ms) => page.waitForTimeout(ms);
+  await page.waitForFunction((p) => state.root === p, D, { timeout: 30000 }).catch(() => {});
+  await wait(1000);
+  const URL = 'mssql://sa@sql.test:1433/Shop?trust=true';
+  await page.evaluate(() => commands.showDatabase());
+  await wait(500);
+  const con = await page.evaluate(async (u) => { const r = await api.db.connect(u, 'pw', 'session'); await dbxRemember(u); return r; }, URL);
+  await page.waitForFunction(() => $('#dbxMsMenu') && !$('#dbxMsMenu').classList.contains('hidden'), null, { timeout: 10000 }).catch(() => {});
+  ok('a SQL Server connection (stand-in) shows the 🗄 menu', con.ok && con.server === 'SQL Server 16.0.4135.4' && await page.evaluate(() => !!$('#dbxMsMenu') && !$('#dbxMsMenu').classList.contains('hidden')), JSON.stringify(con));
+  await page.evaluate(() => $('#dbxMsMenu').scrollIntoView());
+  await page.click('#dbxMsMenu');
+  const items = await page.evaluate(() => [...$$('#ctxMenu > div')].map((d) => d.textContent).filter(Boolean));
+  ok('…with Agent, Job Activity Monitor, New Job, XEvent Profiler, Extended Events Sessions', ['SQL Server Agent (Jobs)...', 'Job Activity Monitor', 'New Job...', 'XEvent Profiler: Standard...', 'XEvent Profiler: T-SQL...', 'Extended Events Sessions...'].every((x) => items.includes(x)), items.join(' | '));
+  await page.click('#ctxMenu div:text-is("SQL Server Agent (Jobs)...")');
+  await page.waitForFunction(() => $('#mstAgentSvc') && /Running/.test($('#mstAgentSvc').textContent), null, { timeout: 10000 }).catch(() => {});
+  ok('SQL Server Agent: the service is Running; no jobs yet', await page.evaluate(() => /SQL Server Agent: Running/.test($('#mstAgentSvc').textContent) && $('#mstAgentSvc').classList.contains('on') && /No jobs/.test($('#mstJobs').textContent)));
+
+  // New Job: two steps, a daily schedule
+  await page.click('#mstNewJob');
+  await page.waitForSelector('#mstJobName', { timeout: 5000 }).catch(() => {});
+  await page.click('#mstJobCreate');
+  ok('New Job: a name is needed', await page.evaluate(() => /Give the job a name/.test($('#mstJobErr').textContent) && !$('#mstJobErr').classList.contains('hidden')));
+  await page.fill('#mstJobName', 'Nightly');
+  await page.fill('#mstJobSteps .mst-steprow:nth-child(1) .mst-sname', 'Purge');
+  await page.fill('#mstJobSteps .mst-steprow:nth-child(1) .mst-scmd', 'SELECT 1 AS purged');
+  await page.click('#mstAddStep');
+  await page.fill('#mstJobSteps .mst-steprow:nth-child(2) .mst-sname', 'Stats');
+  await page.fill('#mstJobSteps .mst-steprow:nth-child(2) .mst-scmd', 'SELECT 2 AS stats');
+  await page.selectOption('#mstSchedKind', 'daily');
+  await page.fill('#mstSchedTime', '23:00');
+  ok('…the schedule fields follow the kind (Daily: a time; no days, no date)', await page.evaluate(() => !$('#mstSchedTime').classList.contains('hidden') && $('#mstSchedDays').classList.contains('hidden') && $('#mstSchedDate').classList.contains('hidden')));
+  await page.click('#mstJobCreate');
+  await page.waitForFunction(() => !$('#mstJobName') && $$('#mstJobs tbody tr').length === 1, null, { timeout: 10000 }).catch(() => {});
+  const row1 = await page.evaluate(() => { const r = $('#mstJobs tbody tr'); return r && [...r.children].map((td) => td.textContent); });
+  ok('Create: the job is listed (enabled, idle, never run, next run 23:00)', row1 && row1[0] === 'Nightly' && row1[1] === '✓' && row1[2] === 'Idle' && row1[3] === 'Never run' && / 23:00:00$/.test(row1[6]), JSON.stringify(row1));
+  await page.click('#mstJobs tbody tr[data-name="Nightly"] td.c-name');
+  await page.waitForFunction(() => $('#mstDBody') && /No history yet/.test($('#mstDBody').textContent), null, { timeout: 5000 }).catch(() => {});
+  ok('pick it: History (none yet)', await page.evaluate(() => /No history yet/.test($('#mstDBody').textContent)));
+  await page.click('.mst-tabs [data-tab="steps"]');
+  await page.waitForFunction(() => $$('#mstDBody tbody tr').length === 2, null, { timeout: 5000 }).catch(() => {});
+  const steps = await page.evaluate(() => [...$$('#mstDBody tbody tr')].map((r) => [...r.children].slice(0, 7).map((td) => td.textContent).join('|')));
+  ok('…Steps: both, T-SQL in Shop, next step / quit', steps[0] === '1|Purge|TSQL|Shop|SELECT 1 AS purged|Next step|Quit (failure)' && steps[1] === '2|Stats|TSQL|Shop|SELECT 2 AS stats|Quit (success)|Quit (failure)', steps.join(' / '));
+  await page.click('.mst-tabs [data-tab="schedules"]');
+  await page.waitForFunction(() => /Daily at 23:00/.test(($('#mstDBody') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
+  ok('…Schedules: Daily at 23:00', await page.evaluate(() => /Nightly schedule.*Daily at 23:00/.test($('#mstDBody').textContent)));
+  await page.click('.mst-tabs [data-tab="history"]');
+  // start it
+  await page.click('#mstJobs tbody tr[data-name="Nightly"] .mst-start');
+  await page.waitForFunction(() => { const r = $('#mstJobs tbody tr[data-name="Nightly"]'); return r && /Running/.test(r.textContent); }, null, { timeout: 5000 }).catch(() => {});
+  ok('▶ Start: Running (■ Stop on, ▶ off)', await page.evaluate(() => { const r = $('#mstJobs tbody tr[data-name="Nightly"]'); return r.classList.contains('mst-running') && r.querySelector('.mst-stop').disabled === false && r.querySelector('.mst-start').disabled === true; }));
+  await page.waitForFunction(() => { const r = $('#mstJobs tbody tr[data-name="Nightly"]'); return r && /Succeeded/.test(r.textContent); }, null, { timeout: 15000 }).catch(() => {});
+  await page.waitForFunction(() => $$('#mstDBody tbody tr').length === 3, null, { timeout: 8000 }).catch(() => {});
+  const hist = await page.evaluate(() => [...$$('#mstDBody tbody tr')].map((r) => [...r.children].slice(1, 3).map((td) => td.textContent).join('|')));
+  ok('…then Succeeded; History: the job outcome and both steps', await page.evaluate(() => /Idle.*Succeeded/.test($('#mstJobs tbody tr[data-name="Nightly"]').textContent)) && hist.join(' / ') === '(Job outcome)|Succeeded / 2. Stats|Succeeded / 1. Purge|Succeeded', hist.join(' / '));
+  // a job that fails
+  await page.click('#mstNewJob');
+  await page.waitForSelector('#mstJobName', { timeout: 5000 }).catch(() => {});
+  await page.fill('#mstJobName', 'Broken');
+  await page.fill('#mstJobSteps .mst-steprow:nth-child(1) .mst-scmd', 'SELECT 1/0 AS boom');
+  await page.click('#mstJobCreate');
+  await page.waitForFunction(() => $$('#mstJobs tbody tr').length === 2, null, { timeout: 10000 }).catch(() => {});
+  await page.click('#mstJobs tbody tr[data-name="Broken"] .mst-start');
+  await page.waitForFunction(() => { const r = $('#mstJobs tbody tr[data-name="Broken"]'); return r && /Failed/.test(r.textContent); }, null, { timeout: 15000 }).catch(() => {});
+  ok('a failing step: Failed, marked', await page.evaluate(() => $('#mstJobs tbody tr[data-name="Broken"]').classList.contains('mst-failed')));
+  await page.click('#mstJobs tbody tr[data-name="Nightly"] .mst-enable');
+  await page.waitForFunction(() => { const r = $('#mstJobs tbody tr[data-name="Nightly"]'); return r && r.classList.contains('mst-disabled'); }, null, { timeout: 5000 }).catch(() => {});
+  ok('Disable: dimmed, the button says Enable', await page.evaluate(() => { const r = $('#mstJobs tbody tr[data-name="Nightly"]'); return r.classList.contains('mst-disabled') && r.querySelector('.mst-enable').textContent === 'Enable' && r.children[1].textContent === ''; }));
+  await page.click('#mstJobs tbody tr[data-name="Broken"] .mst-delete');
+  await page.waitForFunction(() => $$('#mstJobs tbody tr').length === 1, null, { timeout: 5000 }).catch(() => {});
+  ok('Delete', await page.evaluate(() => [...$$('#mstJobs tbody tr')].map((r) => r.dataset.name).join() === 'Nightly'));
+  await page.click('#mstJobs tbody tr[data-name="Nightly"] .mst-script');
+  await page.waitForFunction(() => state.active && /job_Nightly/.test(state.active.path || state.active.name || ''), null, { timeout: 8000 }).catch(() => {});
+  const script = await page.evaluate(() => state.active && state.active.model ? state.active.model.getValue() : '');
+  ok('Script Job As CREATE → a query window', /^-- 🗄 Shop on sql\.test:1433 \(sa\)\n-- Job Nightly \(scripted by Nova IDE\)/.test(script) && /@job_name = N'Nightly', @enabled = 0/.test(script) && /@step_name = N'Stats'/.test(script) && /@name = N'Nightly schedule', @enabled = 1, @freq_type = 4/.test(script), script.slice(0, 200));
+  await page.keyboard.press('Escape');
+  await wait(300);
+  await page.evaluate(() => { for (const m of $$('.modal')) m.remove(); });
+  await page.evaluate(() => commands.msJobActivity());
+  await page.waitForFunction(() => $('#mstJobs') && $$('#mstJobs tbody tr').length === 1, null, { timeout: 8000 }).catch(() => {});
+  ok('Job Activity Monitor: the same window, refreshing every 3 s', await page.evaluate(() => $('#mstAuto').checked && /Job Activity Monitor/.test($('.mst-dlg').textContent)));
+  await page.evaluate(() => { clearInterval(MST.jobsTimer); for (const m of $$('.modal')) m.remove(); });
+
+  // XEvent Profiler
+  await page.evaluate(() => commands.msXeProfiler());
+  await page.waitForSelector('#xeStart', { timeout: 5000 }).catch(() => {});
+  await page.click('#xeStart');
+  await page.waitForFunction(() => /● live/.test($('#xeMsg').textContent), null, { timeout: 8000 }).catch(() => {});
+  ok('XEvent Profiler: Start → live (filters locked)', await page.evaluate(() => /● live/.test($('#xeMsg').textContent) && $('#xeTemplate').disabled && $('#xeStart').disabled));
+  await page.evaluate(async (u) => { await api.db.query(u, 'SELECT 42 AS answer', 10); await api.db.query(u, "SELECT N'it''s' AS who", 10); }, URL);
+  await page.waitForFunction(() => [...$$('#xeGrid tbody tr')].some((r) => /SELECT 42 AS answer/.test(r.textContent)), null, { timeout: 8000 }).catch(() => {});
+  const xrows = await page.evaluate(() => [...$$('#xeGrid tbody tr')].map((r) => ({ ev: r.querySelector('.c-event').textContent, text: r.querySelector('.c-text').textContent, db: r.querySelector('.c-database').textContent, app: r.querySelector('.c-app').textContent, login: r.querySelector('.c-login').textContent })));
+  const q42 = xrows.find((r) => r.text === 'SELECT 42 AS answer');
+  ok('…the queries show live (database, login, application)', q42 && q42.ev === 'sql_batch_completed' && q42.db === 'Shop' && q42.login === 'sa' && q42.app === 'Nova IDE' && xrows.some((r) => r.text === "SELECT N'it''s' AS who"), JSON.stringify(xrows.slice(0, 4)));
+  await wait(2500);
+  const all = await page.evaluate(() => [...$$('#xeGrid tbody tr')].map((r) => r.textContent));
+  ok('…not its own polling, nor Nova\'s logins', all.length >= 2 && !all.some((t) => /nova-xe|dm_xe_session_targets/.test(t)) && !all.some((t) => /^login|^logout/.test(t)), `${all.length} rows`);
+  await page.fill('#xeFind', 'answer');
+  ok('Find: only the matching rows', await page.evaluate(() => $$('#xeGrid tbody tr').length === 1 && /\(1 shown\)/.test($('#xeMsg').textContent)));
+  await page.click('#xeGrid tbody tr td.c-text');
+  ok('…a row: its full text below', await page.evaluate(() => $('#xeText').textContent === 'SELECT 42 AS answer' && !$('#xeToQuery').disabled));
+  await page.click('#xeToQuery');
+  await wait(600);
+  ok('Open in Query Window', await page.evaluate(() => state.active && state.active.model && state.active.model.getValue().includes('SELECT 42 AS answer')));
+  await page.fill('#xeFind', '');
+  await page.click('#xePause');
+  const n1 = await page.evaluate(() => $$('#xeGrid tbody tr').length);
+  await page.evaluate(async (u) => { await api.db.query(u, 'SELECT 7 AS paused', 10); }, URL);
+  await wait(1800);
+  const n2 = await page.evaluate(() => $$('#xeGrid tbody tr').length);
+  await page.click('#xePause');
+  await page.waitForFunction(() => [...$$('#xeGrid tbody tr')].some((r) => /SELECT 7 AS paused/.test(r.textContent)), null, { timeout: 6000 }).catch(() => {});
+  ok('Pause: no new rows; Resume: what happened meanwhile comes in', n1 === n2 && await page.evaluate(() => [...$$('#xeGrid tbody tr')].some((r) => /SELECT 7 AS paused/.test(r.textContent))), `${n1} → ${n2}`);
+  const sname = await page.evaluate(() => ($('#xeMsg').textContent.match(/session (nova_profiler_\w+)/) || [])[1]);
+  await page.click('#xeStop');
+  await wait(500);
+  const left = await page.evaluate(async (u) => { const r = await api.db.query(u, '/*nova-xe*/ SELECT s.name FROM sys.server_event_sessions s LEFT JOIN sys.dm_xe_sessions r ON r.name = s.name', 10); return r.results[0].rows.map((x) => x[0]); }, URL);
+  ok('Stop: the session is dropped from the server', !!sname && !left.includes(sname) && await page.evaluate(() => /stopped/.test($('#xeMsg').textContent)), `${sname}; left: ${left}`);
+  await page.click('#xeClose');
+
+  // Extended Events Sessions: Watch Live Data on system_health
+  await page.evaluate(() => commands.msXeSessions());
+  await page.waitForFunction(() => $$('#xeSessions tbody tr').length >= 1, null, { timeout: 5000 }).catch(() => {});
+  ok('Extended Events Sessions: system_health, running, its targets', await page.evaluate(() => { const r = $('#xeSessions tbody tr[data-name="system_health"]'); return r && /● Running/.test(r.textContent) && /event_file, ring_buffer/.test(r.textContent) && !r.querySelector('.xe-watch').disabled; }));
+  await page.click('#xeSessions tbody tr[data-name="system_health"] .xe-watch');
+  await page.waitForFunction(() => $('#xeMsg') && /● live/.test($('#xeMsg').textContent), null, { timeout: 8000 }).catch(() => {});
+  await page.evaluate(async (u) => { await api.db.query(u, 'SELECT 1/0 AS boom', 10); }, URL);
+  await page.waitForFunction(() => [...$$('#xeGrid tbody tr')].some((r) => /Divide by zero/.test(r.textContent)), null, { timeout: 8000 }).catch(() => {});
+  ok('…Watch: the error the query raised shows (Msg 8134)', await page.evaluate(() => /Watch Live Data: system_health/.test($('.xe-dlg').textContent) && [...$$('#xeGrid tbody tr')].some((r) => r.classList.contains('xe-error_reported') && /Msg 8134, Level 16: Divide by zero error encountered\./.test(r.textContent))));
+  await page.click('#xeClose');
+  await wait(300);
+  const still = await page.evaluate(async (u) => { const r = await api.db.query(u, '/*nova-xe*/ SELECT s.name FROM sys.server_event_sessions s LEFT JOIN sys.dm_xe_sessions r ON r.name = s.name', 10); return r.results[0].rows.map((x) => `${x[0]}:${x[1]}`); }, URL);
+  ok('…closing Watch leaves system_health running', still.includes('system_health:1'), still.join());
+  const m = await app.evaluate(({ Menu }) => { const out = []; const walk = (items) => { for (const i of items) { if (i.label) out.push(i.label); if (i.submenu) walk(i.submenu.items); } }; walk(Menu.getApplicationMenu().items); return out; });
+  ok('Tools ▸ Database Tools: Agent, Job Activity Monitor, XEvent Profiler, Extended Events Sessions', ['SQL Server Agent (Jobs)...', 'Job Activity Monitor', 'XEvent Profiler...', 'Extended Events Sessions...'].every((x) => m.includes(x)));
+  ok('PAGE ERRORS: none', errors.length === 0, errors.slice(0, 5).join(' | '));
+  await app.close();
+  console.log(fails ? `${fails} FAILED` : 'ALL PASSED');
+  process.exit(fails ? 1 : 0);
+})().catch((e) => { console.log(`✗ crashed at "${step}": ${e.stack}`); process.exit(1); });

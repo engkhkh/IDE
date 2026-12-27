@@ -1325,3 +1325,30 @@ body.theme-hc .tab.active { outline: 1px solid var(--accent); }
 .agm-frame img { width: 100%; display: block; }
 .agm-cap { font-size: 11px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .agm-player .agm-big { max-width: 80vw; max-height: 65vh; display: block; border: 1px solid var(--border); }
+
+/* Phase 59: SQL Server Agent, XEvent Profiler */
+.mst-svc { font-weight: 600; }
+.mst-svc.on::before { content: '● '; color: #3fb950; }
+.mst-svc.off::before { content: '● '; color: #f85149; }
+.mst-jobs { max-height: 34vh; overflow: auto; }
+.mst-tbl tr.sel td { background: var(--sel, rgba(14,99,156,.35)); }
+.mst-tbl tr.mst-running td.c-state { color: #3fb950; font-weight: 600; }
+.mst-tbl tr.mst-disabled td { opacity: .55; }
+.mst-tbl tr.mst-failed td.c-outcome, .mst-tbl tr.mst-job-failed td { color: #f85149; }
+.mst-tbl tr.mst-step td { opacity: .8; }
+.mst-tbl tbody tr { cursor: default; }
+.mst-detail { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 6px; }
+.mst-dbody { max-height: 26vh; overflow: auto; }
+.mst-steprow { border: 1px solid var(--border); border-radius: 4px; padding: 6px; margin: 6px 0; }
+.mst-steprow textarea { width: 100%; font-family: var(--mono, monospace); }
+.mst-sec { margin-top: 10px; }
+#mstSchedDays label { margin-right: 6px; }
+.xe-grid { height: 42vh; overflow: auto; border: 1px solid var(--border); }
+.xe-tbl td { white-space: nowrap; }
+.xe-tbl td.c-text { max-width: 520px; overflow: hidden; text-overflow: ellipsis; }
+.xe-tbl tr.sel td { background: var(--sel, rgba(14,99,156,.35)); }
+.xe-tbl tr.xe-error_reported td, .xe-tbl tr.xe-attention td { color: #f85149; }
+.xe-tbl tr.xe-xml_deadlock_report td { color: #d29922; font-weight: 600; }
+.xe-text { max-height: 18vh; overflow: auto; white-space: pre-wrap; border: 1px solid var(--border); padding: 6px; margin-top: 6px; }
+.mst-tbl td.pgt-acts { white-space: nowrap; }
+.mst-tbl td.pgt-acts button { padding: 1px 6px; }
